@@ -11,16 +11,21 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  username  String   @unique
-  name      String?
-  password  String
-  role      Role     @default(USER)
-  avatar    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  
+  id             String    @id @default(cuid())
+  email          String    @unique
+  username       String    @unique
+  name           String?
+  password       String? // null for OAuth-only users
+  role           Role      @default(USER)
+  avatar         String?
+  bio            String?
+  isActive       Boolean   @default(true)
+  // Bumped on password change / deactivation to revoke every issued JWT.
+  sessionVersion Int       @default(0)
+  lastActiveAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
   // Relations
   posts       Post[]
   comments    Comment[]
@@ -28,41 +33,111 @@ model User {
   feedback    Feedback[]
   progress    Progress[]
   submissions CodeSubmission[]
-  
+  accounts    Account[]
+  bookmarks   Bookmark[]
+  activity    ActivityDay[]
+  auditLogs   AuditLog[]
+
+  @@index([createdAt])
   @@map("users")
 }
 
-model Post {
-  id          String   @id @default(cuid())
-  title       String
-  content     String
-  category    PostCategory @default(DISCUSSION)
-  authorId    String
-  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+// Links a user to an OAuth identity; never matched by email alone.
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Bookmark {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  algorithmId String // id in src/lib/algorithms.ts
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+
+  @@id([userId, algorithmId])
+  @@map("bookmarks")
+}
+
+// One row per user per UTC day with activity; drives streaks and the heatmap.
+model ActivityDay {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+  count  Int      @default(0)
+
+  @@id([userId, day])
+  @@map("activity_days")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  targetId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
+
+// Fixed-window counters, stored in Postgres so limits hold across instances.
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+  @@map("rate_limits")
+}
+
+model Post {
+  id        String       @id @default(cuid())
+  title     String
+  content   String
+  category  PostCategory @default(DISCUSSION)
+  authorId  String
+  author    User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
   // Relations
-  comments    Comment[]
-  likes       Like[]
-  tags        PostTag[]
-  
+  comments Comment[]
+  likes    Like[]
+  tags     PostTag[]
+
+  @@index([category, createdAt])
+  @@index([createdAt])
+  @@index([authorId])
   @@map("posts")
 }
 
 model Comment {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   content   String
   authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
   postId    String
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
   parentId  String?
-  parent    Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   Comment[] @relation("CommentReplies")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+  @@index([parentId])
   @@map("comments")
 }
 
@@ -72,8 +147,9 @@ model Like {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   postId String
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
-  
+
   @@unique([userId, postId])
+  @@index([postId])
   @@map("likes")
 }
 
@@ -82,22 +158,26 @@ model PostTag {
   name   String
   postId String
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
-  
+
+  @@unique([postId, name])
+  @@index([name])
   @@map("post_tags")
 }
 
 model Feedback {
-  id        String       @id @default(cuid())
+  id        String         @id @default(cuid())
   title     String
   content   String
-  type      FeedbackType @default(GENERAL)
+  type      FeedbackType   @default(GENERAL)
   status    FeedbackStatus @default(PENDING)
-  priority  Priority     @default(MEDIUM)
+  priority  Priority       @default(MEDIUM)
   authorId  String
-  author    User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  
+  author    User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([status, createdAt])
+  @@index([authorId])
   @@map("feedback")
 }
 
@@ -113,40 +193,42 @@ model Progress {
   attempts      Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
-  
+
   @@unique([userId, algorithmType, algorithmName])
   @@map("progress")
 }
 
 model CodeSubmission {
-  id            String   @id @default(cuid())
+  id            String           @id @default(cuid())
   userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   challengeId   String
   language      CodeLanguage
   code          String
   status        SubmissionStatus @default(PENDING)
-  score         Int      @default(0)
+  score         Int              @default(0)
   executionTime Float?
   memory        Int?
-  testsPassed   Int      @default(0)
-  totalTests    Int      @default(0)
-  createdAt     DateTime @default(now())
-  
+  testsPassed   Int              @default(0)
+  totalTests    Int              @default(0)
+  createdAt     DateTime         @default(now())
+
+  @@index([userId, challengeId, createdAt])
   @@map("code_submissions")
 }
 
 model Analytics {
-  id          String   @id @default(cuid())
-  userId      String?
-  event       String
-  page        String?
-  metadata    Json?
-  ipAddress   String?
-  userAgent   String?
-  sessionId   String?
-  createdAt   DateTime @default(now())
-  
+  id        String   @id @default(cuid())
+  userId    String?
+  event     String
+  page      String?
+  metadata  Json?
+  ipAddress String?
+  userAgent String?
+  sessionId String?
+  createdAt DateTime @default(now())
+
+  @@index([event, createdAt])
   @@map("analytics")
 }
 

@@ -1,673 +1,275 @@
-"use client";
+'use client';
 
-import React, { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Slider } from "@/components/ui/slider";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Play, Square, RotateCcw, Zap, Grid3x3 } from "lucide-react";
+import { memo, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Eraser, Shuffle, Waypoints } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ButtonRow, SelectField } from '@/components/visualizers-advanced/kit';
+import { cn } from '@/lib/utils';
+import { emptyGrid, findPath, mazeGrid, MUD_COST, PATH_ALGORITHMS, PATH_CODE, randomWalls, type Grid, type PathAlgorithm } from '@/lib/viz/pathfinding';
+import type { BaseStep } from '@/lib/viz/tones';
+import { useStepPlayer } from '@/lib/viz/use-step-player';
+import { Panel, Segmented, Workbench } from './parts/workbench';
 
-const ROWS = 25;
-const COLS = 50;
+const SIZES = [
+  ['15x25', '15 × 25'],
+  ['21x35', '21 × 35'],
+  ['25x49', '25 × 49'],
+] as const;
+const TOOLS = [
+  ['wall', 'Tường'],
+  ['mud', 'Bùn'],
+  ['erase', 'Xóa'],
+  ['start', 'Điểm đầu'],
+  ['goal', 'Đích'],
+] as const;
+type Tool = (typeof TOOLS)[number][0];
+const IDS = Object.keys(PATH_ALGORITHMS) as PathAlgorithm[];
 
-const START_NODE_ROW = 12;
-const START_NODE_COL = 10;
-const FINISH_NODE_ROW = 12;
-const FINISH_NODE_COL = 40;
+const initialGrid = () => {
+  const grid = emptyGrid(15, 25);
+  const cost = [...grid.cost];
+  for (let row = 3; row <= 11; row++) cost[row * 25 + 12] = Infinity;
+  for (let row = 4; row <= 9; row++) for (let col = 15; col <= 17; col++) cost[row * 25 + col] = MUD_COST;
+  return { ...grid, cost };
+};
 
-interface Node {
-  row: number;
-  col: number;
-  isStart: boolean;
-  isFinish: boolean;
-  distance: number;
-  isVisited: boolean;
-  isWall: boolean;
-  previousNode: Node | null;
-  // For A*
-  gScore: number;
-  hScore: number;
-  fScore: number;
-  // For visualization
-  isBeingVisited: boolean;
-  isPath: boolean;
-}
+export function PathfindingVisualizer() {
+  const [algorithm, setAlgorithm] = useState<PathAlgorithm>('dijkstra');
+  const [grid, setGrid] = useState(initialGrid);
+  const [tool, setTool] = useState<Tool>('wall');
 
-const PathfindingVisualizer = () => {
-  const [grid, setGrid] = useState<Node[][]>([]);
-  const [mouseIsPressed, setMouseIsPressed] = useState(false);
-  const [algorithm, setAlgorithm] = useState("dijkstra");
-  const [isVisualizing, setIsVisualizing] = useState(false);
-  const [speed, setSpeed] = useState([50]);
-  const [currentStep, setCurrentStep] = useState("");
-  const [visitedCount, setVisitedCount] = useState(0);
-  const [pathLength, setPathLength] = useState(0);
-  const [isClient, setIsClient] = useState(false);
-  const [animationTimeouts, setAnimationTimeouts] = useState<NodeJS.Timeout[]>([]);
-  
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
+  const result = useMemo(() => findPath(algorithm, grid), [algorithm, grid]);
+  const steps = useMemo<BaseStep[]>(() => {
+    const { visited, path, cost } = result;
+    const end = path.length
+      ? `Tìm thấy đường đi ${path.length - 1} bước, tổng chi phí ${cost}, sau khi mở ${visited.length} ô.`
+      : `Không có đường tới đích. Đã mở toàn bộ ${visited.length} ô có thể đến được.`;
+    return [
+      { at: 'start', text: `${PATH_ALGORITHMS[algorithm].name}: bấm phát để bắt đầu từ điểm đầu, hoặc vẽ thêm tường và bùn.` },
+      ...visited.map((_, i) => ({ at: 'visit', text: `Mở ô thứ ${i + 1}.` })),
+      ...path.map((_, i) => ({ at: 'path', text: i === path.length - 1 ? end : 'Lần ngược từ đích để dựng đường đi.' })),
+      ...(path.length ? [] : [{ at: 'fail', text: end }]),
+    ];
+  }, [result, algorithm]);
+  const player = useStepPlayer(steps, { initialSpeed: 8 });
+  const opened = Math.min(player.index, result.visited.length);
+  const traced = Math.max(0, player.index - result.visited.length);
+  const comparison = useMemo(() => IDS.map((id) => ({ id, ...findPath(id, grid) })), [grid]);
 
-  useEffect(() => {
-    if (isClient) {
-      const initialGrid = getInitialGrid();
-      setGrid(initialGrid);
-    }
-  }, [isClient]);
-
-  const handleMouseDown = (row: number, col: number) => {
-    if (isVisualizing) return;
-    const newGrid = getNewGridWithWallToggled(grid, row, col);
-    setGrid(newGrid);
-    setMouseIsPressed(true);
-  };
-
-  const handleMouseEnter = (row: number, col: number) => {
-    if (isVisualizing || !mouseIsPressed) return;
-    const newGrid = getNewGridWithWallToggled(grid, row, col);
-    setGrid(newGrid);
-  };
-
-  const handleMouseUp = () => {
-    setMouseIsPressed(false);
-  };
-
-  const clearPath = () => {
-    if (isVisualizing) return;
-    
-    // Clear all timeouts
-    animationTimeouts.forEach(timeout => clearTimeout(timeout));
-    setAnimationTimeouts([]);
-    
-    const newGrid = grid.slice();
-    for (const row of newGrid) {
-      for (const node of row) {
-        if (!node.isWall) {
-            const nodeElement = document.getElementById(`node-${node.row}-${node.col}`);
-            if (nodeElement) {
-                nodeElement.className = `node ${
-                    node.isStart ? 'node-start' : node.isFinish ? 'node-finish' : ''
-                }`;
-            }
-        }
-        node.isVisited = false;
-        node.distance = Infinity;
-        node.previousNode = null;
-        node.gScore = Infinity;
-        node.hScore = Infinity;
-        node.fScore = Infinity;
-        node.isBeingVisited = false;
-        node.isPath = false;
+  const paint = (cells: readonly number[], as: Tool) =>
+    setGrid((g) => {
+      if (as === 'start' || as === 'goal') {
+        const cell = cells.at(-1)!;
+        const other = as === 'start' ? g.goal : g.start;
+        if (cell === other || cell === g[as]) return g;
+        return { ...g, [as]: cell, cost: g.cost.map((c, i) => (i === cell ? 1 : c)) };
       }
-    }
-    setGrid(newGrid);
-    setCurrentStep("");
-    setVisitedCount(0);
-    setPathLength(0);
-  }
-
-  const stopVisualization = () => {
-    // Clear all timeouts
-    animationTimeouts.forEach(timeout => clearTimeout(timeout));
-    setAnimationTimeouts([]);
-    setIsVisualizing(false);
-    setCurrentStep("Visualization stopped");
-  }
-
-  const generateMaze = () => {
-    if (isVisualizing) return;
-    clearPath();
-    
-    const newGrid = getInitialGrid();
-    
-    // Create maze using randomized recursive division
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
-        if (Math.random() < 0.3 && !newGrid[row][col].isStart && !newGrid[row][col].isFinish) {
-          newGrid[row][col].isWall = true;
-        }
-      }
-    }
-    
-    setGrid(newGrid);
-    setCurrentStep("Maze generated");
-  }
-
-  const clearGrid = () => {
-    if (isVisualizing) return;
-    const newGrid = getInitialGrid();
-    for (const row of newGrid) {
-        for (const node of row) {
-            const nodeElement = document.getElementById(`node-${node.row}-${node.col}`);
-            if (nodeElement) {
-                nodeElement.className = `node ${
-                    node.isStart ? 'node-start' : node.isFinish ? 'node-finish' : ''
-                }`;
-            }
-        }
-    }
-    setGrid(newGrid);
-  }
-
-  const visualizeAlgorithm = () => {
-    if (isVisualizing) return;
-    setIsVisualizing(true);
-    clearPath(); 
-    setCurrentStep(`Initializing ${getAlgorithmName()}...`);
-    setVisitedCount(0);
-    setPathLength(0);
-    
-    const startNode = grid[START_NODE_ROW][START_NODE_COL];
-    const finishNode = grid[FINISH_NODE_ROW][FINISH_NODE_COL];
-    
-    let visitedNodesInOrder: Node[];
-    switch (algorithm) {
-        case 'dijkstra':
-            setCurrentStep("Running Dijkstra's Algorithm - Finding shortest path...");
-            visitedNodesInOrder = dijkstra(grid, startNode, finishNode);
-            break;
-        case 'aStar':
-            setCurrentStep("Running A* Algorithm - Using heuristic to guide search...");
-            visitedNodesInOrder = aStar(grid, startNode, finishNode);
-            break;
-        case 'bfs':
-            setCurrentStep("Running BFS - Exploring level by level...");
-            visitedNodesInOrder = bfs(grid, startNode, finishNode);
-            break;
-        case 'dfs':
-            setCurrentStep("Running DFS - Going deep first...");
-            visitedNodesInOrder = dfs(grid, startNode, finishNode);
-            break;
-        default:
-            visitedNodesInOrder = [];
-            break;
-    }
-
-    const nodesInShortestPathOrder = getNodesInShortestPathOrder(finishNode);
-    setPathLength(nodesInShortestPathOrder.length);
-    animateAlgorithm(visitedNodesInOrder, nodesInShortestPathOrder);
-  };
-
-  const animateAlgorithm = (
-    visitedNodesInOrder: Node[],
-    nodesInShortestPathOrder: Node[]
-  ) => {
-    const timeouts: NodeJS.Timeout[] = [];
-    const delay = Math.max(10, 110 - speed[0]);
-    
-    for (let i = 0; i <= visitedNodesInOrder.length; i++) {
-      if (i === visitedNodesInOrder.length) {
-        const timeout = setTimeout(() => {
-          if (nodesInShortestPathOrder.length > 1) {
-            setCurrentStep("Path found! Highlighting shortest path...");
-            animateShortestPath(nodesInShortestPathOrder, timeouts);
-          } else {
-            setCurrentStep("No path found!");
-            setIsVisualizing(false);
-          }
-        }, delay * i);
-        timeouts.push(timeout);
-        return;
-      }
-      
-      const timeout = setTimeout(() => {
-        const node = visitedNodesInOrder[i];
-        setVisitedCount(i + 1);
-        const nodeElement = document.getElementById(`node-${node.row}-${node.col}`);
-        if (nodeElement && !node.isStart && !node.isFinish) {
-            nodeElement.className = "node node-visited";
-        }
-      }, delay * i);
-      timeouts.push(timeout);
-    }
-    
-    setAnimationTimeouts(timeouts);
-  };
-
-  const animateShortestPath = (nodesInShortestPathOrder: Node[], existingTimeouts: NodeJS.Timeout[]) => {
-    const pathDelay = 80;
-    
-    for (let i = 0; i < nodesInShortestPathOrder.length; i++) {
-      const timeout = setTimeout(() => {
-        const node = nodesInShortestPathOrder[i];
-        const nodeElement = document.getElementById(`node-${node.row}-${node.col}`);
-        if (nodeElement && !node.isStart && !node.isFinish) {
-            nodeElement.className = "node node-shortest-path";
-        }
-        
-        if (i === nodesInShortestPathOrder.length - 1) {
-          setCurrentStep(`Algorithm completed! Visited ${nodesInShortestPathOrder.length} nodes. Path length: ${nodesInShortestPathOrder.length}`);
-          setIsVisualizing(false);
-        }
-      }, pathDelay * i);
-      existingTimeouts.push(timeout);
-    }
-    
-    setAnimationTimeouts(existingTimeouts);
-  };
-
-  const getAlgorithmName = () => {
-    switch (algorithm) {
-        case 'dijkstra': return "Dijkstra's Algorithm";
-        case 'aStar': return "A* Search";
-        case 'bfs': return "Breadth-First Search";
-        case 'dfs': return "Depth-First Search";
-        default: return "Algorithm";
-    }
-  }
-
-  const getAlgorithmDescription = () => {
-    switch (algorithm) {
-        case 'dijkstra': 
-            return "Finds the shortest path by exploring nodes in order of their distance from start. Guarantees optimal solution.";
-        case 'aStar':
-            return "Uses heuristic (Manhattan distance) to guide search toward goal. Faster than Dijkstra while maintaining optimality.";
-        case 'bfs':
-            return "Explores nodes level by level. Guarantees shortest path in unweighted graphs.";
-        case 'dfs':
-            return "Explores as far as possible along each branch before backtracking. May not find shortest path.";
-        default:
-            return "";
-    }
-  }
-
-  if (!isClient) {
-    return <div className="flex items-center justify-center h-64">Loading pathfinding visualizer...</div>;
-  }
+      const value = { wall: Infinity, mud: MUD_COST, erase: 1 }[as];
+      const changed = cells.filter((cell) => cell !== g.start && cell !== g.goal && g.cost[cell] !== value);
+      if (!changed.length) return g;
+      const cost = [...g.cost];
+      for (const cell of changed) cost[cell] = value;
+      return { ...g, cost };
+    });
 
   return (
-    <div className="space-y-6">
-      {/* Controls Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Grid3x3 className="h-5 w-5" />
-              Algorithm Controls
-            </CardTitle>
-            <CardDescription>
-              Choose your pathfinding algorithm and control the visualization
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Algorithm</label>
-              <Select onValueChange={setAlgorithm} defaultValue={algorithm} disabled={isVisualizing}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Algorithm" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="dijkstra">Dijkstra&apos;s Algorithm</SelectItem>
-                  <SelectItem value="aStar">A* Search</SelectItem>
-                  <SelectItem value="bfs">Breadth-First Search</SelectItem>
-                  <SelectItem value="dfs">Depth-First Search</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Animation Speed: {speed[0]}</label>
-              <Slider
-                value={speed}
-                onValueChange={setSpeed}
-                max={100}
-                min={1}
-                step={1}
-                className="w-full"
-                disabled={false}
-              />
-            </div>
-            
-            <div className="flex gap-2">
-              <Button 
-                onClick={visualizeAlgorithm} 
-                disabled={isVisualizing || grid.length === 0}
-                className="flex-1"
-              >
-                <Play className="h-4 w-4 mr-2" />
-                Visualize {algorithm === 'dijkstra' ? "Dijkstra's" : 
-                          algorithm === 'aStar' ? "A*" :
-                          algorithm === 'bfs' ? "BFS" : "DFS"}
-              </Button>
-              
-              {isVisualizing && (
-                <Button onClick={stopVisualization} variant="destructive">
-                  <Square className="h-4 w-4 mr-2" />
-                  Stop
-                </Button>
-              )}
-            </div>
-            
-            <div className="flex gap-2">
-              <Button onClick={generateMaze} disabled={isVisualizing} variant="outline" className="flex-1">
-                <Zap className="h-4 w-4 mr-2" />
-                Generate Maze
-              </Button>
-              <Button onClick={clearPath} disabled={isVisualizing} variant="outline" className="flex-1">
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Clear Path
-              </Button>
-              <Button onClick={clearGrid} disabled={isVisualizing} variant="outline" className="flex-1">
-                Clear All
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Algorithm Information</CardTitle>
-            <CardDescription>{getAlgorithmName()}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {getAlgorithmDescription()}
-            </p>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div className="text-center p-3 bg-muted rounded-lg">
-                <div className="text-2xl font-bold text-blue-600">{visitedCount}</div>
-                <div className="text-xs text-muted-foreground">Nodes Visited</div>
-              </div>
-              <div className="text-center p-3 bg-muted rounded-lg">
-                <div className="text-2xl font-bold text-green-600">{pathLength}</div>
-                <div className="text-xs text-muted-foreground">Path Length</div>
-              </div>
-            </div>
-            
-            {currentStep && (
-              <div className="p-3 bg-blue-50 rounded-lg border-l-4 border-blue-400">
-                <p className="text-sm font-medium text-blue-800">{currentStep}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Legend */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-green-500 rounded"></div>
-              <span>Start</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-red-500 rounded"></div>
-              <span>End</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-gray-800 rounded"></div>
-              <span>Wall</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-cyan-400 rounded"></div>
-              <span>Visited</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 bg-yellow-400 rounded"></div>
-              <span>Shortest Path</span>
-            </div>
-            <div className="text-muted-foreground">
-              Click and drag to draw walls
-            </div>
+    <Workbench
+      player={player}
+      code={PATH_CODE[algorithm]}
+      aside={
+        <Panel title="So sánh trên bản đồ hiện tại">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="text-xs text-muted-foreground">
+                <tr className="border-b [&>th]:pb-2 [&>th]:pr-3 [&>th]:font-medium">
+                  <th>Thuật toán</th>
+                  <th>Ô đã mở</th>
+                  <th>Số bước</th>
+                  <th>Chi phí</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparison.map(({ id, visited, path, cost }) => (
+                  <tr key={id} className={cn('border-b last:border-0 [&>td]:py-2 [&>td]:pr-3', id === algorithm && 'font-semibold')}>
+                    <td>{PATH_ALGORITHMS[id].name}</td>
+                    <td>{visited.length}</td>
+                    <td>{path.length ? path.length - 1 : 'không có'}</td>
+                    <td>{path.length ? cost : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Grid */}
-      <div className="flex justify-center">
-        <div className="inline-block border-2 border-gray-300 rounded-lg overflow-hidden shadow-lg">
-          {grid.map((row, rowIdx) => {
-            return (
-              <div key={rowIdx} className="flex">
-                {row.map((node, nodeIdx) => {
-                  const { row, col, isFinish, isStart, isWall } = node;
-                  return (
-                    <div
-                      key={nodeIdx}
-                      id={`node-${row}-${col}`}
-                      className={`node ${
-                        isFinish
-                          ? "node-finish"
-                          : isStart
-                          ? "node-start"
-                          : isWall
-                          ? "node-wall"
-                          : ""
-                      }`}
-                      onMouseDown={() => handleMouseDown(row, col)}
-                      onMouseEnter={() => handleMouseEnter(row, col)}
-                      onMouseUp={() => handleMouseUp()}
-                    ></div>
-                  );
-                })}
-              </div>
-            );
-          })}
+        </Panel>
+      }
+      stats={[
+        ['Ô đã mở', opened],
+        ['Độ dài đường đi', player.isLast ? (result.path.length ? `${result.path.length - 1} bước` : 'không có') : '…'],
+        ['Chi phí', player.isLast && result.path.length ? result.cost : '…'],
+      ]}
+      legend={[
+        [<Swatch key="s" className="rounded-full bg-viz-pivot" />, 'Điểm đầu'],
+        [<Swatch key="g" className="rounded-full bg-viz-swap" />, 'Đích'],
+        [<Swatch key="w" className="bg-foreground" />, 'Tường'],
+        [<Swatch key="m" className="border border-viz-compare bg-viz-compare/30" />, `Bùn (chi phí ${MUD_COST})`],
+        [<Swatch key="v" className="bg-viz-active/45" />, 'Đã mở'],
+        [<Swatch key="p" className="bg-viz-done" />, 'Đường đi'],
+      ]}
+      controls={
+        <>
+          <SelectField label="Thuật toán" value={algorithm} options={IDS.map((id) => [id, PATH_ALGORITHMS[id].name] as const)} onChange={setAlgorithm} />
+          <p className="text-sm leading-relaxed text-muted-foreground">{PATH_ALGORITHMS[algorithm].note}</p>
+          <SelectField
+            label="Kích thước lưới"
+            value={`${grid.rows}x${grid.cols}` as (typeof SIZES)[number][0]}
+            options={SIZES}
+            onChange={(size) => {
+              const [rows, cols] = size.split('x').map(Number);
+              setGrid(emptyGrid(rows, cols));
+            }}
+          />
+          <ButtonRow>
+            <Button size="sm" variant="outline" onClick={() => setGrid((g) => mazeGrid(g))}>
+              <Waypoints /> Tạo mê cung
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setGrid((g) => randomWalls(g))}>
+              <Shuffle /> Tường ngẫu nhiên
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setGrid((g) => ({ ...g, cost: g.cost.map(() => 1) }))}>
+              <Eraser /> Xóa bản đồ
+            </Button>
+          </ButtonRow>
+        </>
+      }
+    >
+      <div className="mb-3 space-y-1.5">
+        <div className="md:w-fit">
+          <Segmented label="Công cụ vẽ" value={tool} options={TOOLS} onChange={setTool} />
         </div>
+        <p id="grid-help" className="px-1 text-sm text-muted-foreground">
+          Kéo trên lưới để vẽ. Bằng bàn phím: phím mũi tên để di chuyển, Enter để dùng công cụ.
+        </p>
       </div>
-    </div>
+      <GridBoard grid={grid} tool={tool} onPaint={paint} opened={result.visited} openedCount={opened} path={result.path} pathCount={traced} />
+    </Workbench>
   );
-};
+}
 
-const getInitialGrid = () => {
-  const grid: Node[][] = [];
-  for (let row = 0; row < ROWS; row++) {
-    const currentRow: Node[] = [];
-    for (let col = 0; col < COLS; col++) {
-      currentRow.push(createNode(col, row));
-    }
-    grid.push(currentRow);
-  }
-  return grid;
-};
+const Swatch = ({ className }: { className: string }) => <span aria-hidden className={cn('size-3 rounded-sm', className)} />;
 
-const createNode = (col: number, row: number): Node => {
-  return {
-    col,
-    row,
-    isStart: row === START_NODE_ROW && col === START_NODE_COL,
-    isFinish: row === FINISH_NODE_ROW && col === FINISH_NODE_COL,
-    distance: Infinity,
-    isVisited: false,
-    isWall: false,
-    previousNode: null,
-    gScore: Infinity,
-    hScore: Infinity,
-    fScore: Infinity,
-    isBeingVisited: false,
-    isPath: false,
+interface BoardProps {
+  grid: Grid;
+  tool: Tool;
+  onPaint: (cells: readonly number[], tool: Tool) => void;
+  opened: readonly number[];
+  openedCount: number;
+  path: readonly number[];
+  /** How many path cells to show, counted from the goal. */
+  pathCount: number;
+}
+
+function GridBoard({ grid, tool, onPaint, opened, openedCount, path, pathCount }: BoardProps) {
+  const { rows, cols, start, goal, cost } = grid;
+  const board = useRef<HTMLDivElement>(null);
+  const stroke = useRef<{ tool: Tool; last: number } | null>(null);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const visited = useMemo(() => new Set(opened.slice(0, openedCount)), [opened, openedCount]);
+  const onPath = useMemo(() => new Set(pathCount ? path.slice(-pathCount) : []), [path, pathCount]);
+  const head = openedCount > 0 && pathCount === 0 ? opened[openedCount - 1] : -1;
+  const active = cursor === null ? start : Math.min(cursor, rows * cols - 1);
+
+  const cellAt = (event: PointerEvent) => {
+    const { left, top, width, height } = board.current!.getBoundingClientRect();
+    const col = Math.floor(((event.clientX - left) / width) * cols);
+    const row = Math.floor(((event.clientY - top) / height) * rows);
+    return row < 0 || col < 0 || row >= rows || col >= cols ? -1 : row * cols + col;
   };
-};
 
-const getNewGridWithWallToggled = (
-  grid: Node[][],
-  row: number,
-  col: number
-) => {
-  const newGrid = grid.slice();
-  const node = newGrid[row][col];
-  // Prevent toggling wall on start/finish nodes
-  if (node.isStart || node.isFinish) return newGrid;
-  const newNode = {
-    ...node,
-    isWall: !node.isWall,
+  const onPointerDown = (event: PointerEvent) => {
+    const cell = cellAt(event);
+    if (cell < 0 || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    // Grabbing an end moves it, whatever the tool. Drawing over existing walls erases them for the whole stroke.
+    const as = cell === start ? 'start' : cell === goal ? 'goal' : (tool === 'wall' && cost[cell] === Infinity) || (tool === 'mud' && cost[cell] === MUD_COST) ? 'erase' : tool;
+    stroke.current = { tool: as, last: cell };
+    setCursor(cell);
+    onPaint([cell], as);
   };
-  newGrid[row][col] = newNode;
-  return newGrid;
-};
+  const onPointerMove = (event: PointerEvent) => {
+    const s = stroke.current;
+    const cell = cellAt(event);
+    if (!s || cell < 0 || cell === s.last) return;
+    onPaint(line(s.last, cell, cols), s.tool);
+    s.last = cell;
+  };
+  const endStroke = () => {
+    stroke.current = null;
+  };
 
-// Dijkstra's algorithm
-function dijkstra(grid: Node[][], startNode: Node, finishNode: Node) {
-  const visitedNodesInOrder: Node[] = [];
-  startNode.distance = 0;
-  const unvisitedNodes = getAllNodes(grid);
-
-  while (!!unvisitedNodes.length) {
-    sortNodesByDistance(unvisitedNodes);
-    const closestNode = unvisitedNodes.shift();
-    if (!closestNode) continue;
-
-    if (closestNode.isWall) continue;
-
-    if (closestNode.distance === Infinity) return visitedNodesInOrder;
-    closestNode.isVisited = true;
-    visitedNodesInOrder.push(closestNode);
-    if (closestNode === finishNode) return visitedNodesInOrder;
-    updateUnvisitedNeighbors(closestNode, grid);
-  }
-  return visitedNodesInOrder;
-}
-
-function sortNodesByDistance(unvisitedNodes: Node[]) {
-  unvisitedNodes.sort((nodeA, nodeB) => nodeA.distance - nodeB.distance);
-}
-
-function updateUnvisitedNeighbors(node: Node, grid: Node[][]) {
-  const unvisitedNeighbors = getUnvisitedNeighbors(node, grid);
-  for (const neighbor of unvisitedNeighbors) {
-    neighbor.distance = node.distance + 1;
-    neighbor.previousNode = node;
-  }
-}
-
-function getUnvisitedNeighbors(node: Node, grid: Node[][]) {
-  const neighbors: Node[] = [];
-  const { col, row } = node;
-  if (row > 0) neighbors.push(grid[row - 1][col]);
-  if (row < grid.length - 1) neighbors.push(grid[row + 1][col]);
-  if (col > 0) neighbors.push(grid[row][col - 1]);
-  if (col < grid[0].length - 1) neighbors.push(grid[row][col + 1]);
-  return neighbors.filter((neighbor) => !neighbor.isVisited);
-}
-
-function getAllNodes(grid: Node[][]) {
-  const nodes: Node[] = [];
-  for (const row of grid) {
-    for (const node of row) {
-      nodes.push(node);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const row = Math.floor(active / cols);
+    const col = active % cols;
+    const move = { ArrowUp: row > 0 && -cols, ArrowDown: row < rows - 1 && cols, ArrowLeft: col > 0 && -1, ArrowRight: col < cols - 1 && 1 }[event.key];
+    if (move !== undefined) {
+      event.preventDefault();
+      setCursor(active + Number(move));
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const erase = (tool === 'wall' && cost[active] === Infinity) || (tool === 'mud' && cost[active] === MUD_COST);
+      onPaint([active], erase ? 'erase' : tool);
     }
-  }
-  return nodes;
+  };
+
+  const kind = active === start ? 'điểm đầu' : active === goal ? 'đích' : cost[active] === Infinity ? 'tường' : cost[active] === MUD_COST ? 'bùn' : 'trống';
+  return (
+    <>
+      <div
+        ref={board}
+        role="application"
+        tabIndex={0}
+        aria-label={`Lưới ${rows} hàng, ${cols} cột`}
+        aria-describedby="grid-help grid-cursor"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endStroke}
+        onPointerCancel={endStroke}
+        onKeyDown={onKeyDown}
+        className="group mx-auto grid w-full max-w-5xl cursor-crosshair touch-none select-none gap-px overflow-hidden rounded-md border bg-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      >
+        {cost.map((c, i) => (
+          <Cell
+            key={i}
+            cost={c}
+            end={i === start ? 'start' : i === goal ? 'goal' : null}
+            state={onPath.has(i) ? 'path' : i === head ? 'head' : visited.has(i) ? 'visited' : null}
+            focused={i === active}
+          />
+        ))}
+      </div>
+      <p id="grid-cursor" aria-live="polite" className="sr-only">
+        Hàng {Math.floor(active / cols) + 1}, cột {(active % cols) + 1}: {kind}
+      </p>
+    </>
+  );
 }
 
-function getNodesInShortestPathOrder(finishNode: Node) {
-  const nodesInShortestPathOrder: Node[] = [];
-  let currentNode: Node | null = finishNode;
-  while (currentNode !== null) {
-    nodesInShortestPathOrder.unshift(currentNode);
-    currentNode = currentNode.previousNode;
-  }
-  return nodesInShortestPathOrder;
+const Cell = memo(function Cell({ cost, end, state, focused }: { cost: number; end: 'start' | 'goal' | null; state: 'path' | 'head' | 'visited' | null; focused: boolean }) {
+  return (
+    <span className={cn('relative aspect-square', cost === Infinity ? 'bg-foreground' : cost > 1 ? 'bg-viz-compare/30' : 'bg-card')}>
+      {state && <span className={cn('absolute inset-0', { path: 'bg-viz-done', head: 'bg-viz-active', visited: 'bg-viz-active/45' }[state])} />}
+      {end && <span className={cn('absolute inset-[10%] rounded-full ring-2 ring-card', end === 'start' ? 'bg-viz-pivot' : 'bg-viz-swap')} />}
+      {focused && <span className="absolute inset-0 hidden border-2 border-ring group-focus-visible:block" />}
+    </span>
+  );
+});
+
+/** Cells between two pointer samples, so that fast strokes leave no gaps. */
+function line(from: number, to: number, cols: number): number[] {
+  const [r0, c0, r1, c1] = [Math.floor(from / cols), from % cols, Math.floor(to / cols), to % cols];
+  const length = Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0));
+  return Array.from({ length }, (_, k) => {
+    const t = (k + 1) / length;
+    return Math.round(r0 + (r1 - r0) * t) * cols + Math.round(c0 + (c1 - c0) * t);
+  });
 }
-
-// Breadth-First Search
-function bfs(grid: Node[][], startNode: Node, finishNode: Node) {
-    const visitedNodesInOrder: Node[] = [];
-    const queue: Node[] = [startNode];
-    startNode.isVisited = true;
-
-    while (queue.length > 0) {
-        const currentNode = queue.shift();
-        if (!currentNode) continue;
-
-        if (currentNode.isWall) continue;
-        
-        visitedNodesInOrder.push(currentNode);
-        if (currentNode === finishNode) return visitedNodesInOrder;
-
-        const neighbors = getUnvisitedNeighbors(currentNode, grid);
-        for (const neighbor of neighbors) {
-            if (!neighbor.isVisited) {
-                neighbor.isVisited = true;
-                neighbor.previousNode = currentNode;
-                queue.push(neighbor);
-            }
-        }
-    }
-    return visitedNodesInOrder;
-}
-
-// Depth-First Search
-function dfs(grid: Node[][], startNode: Node, finishNode: Node) {
-    const visitedNodesInOrder: Node[] = [];
-    const stack: Node[] = [startNode];
-
-    while (stack.length > 0) {
-        const currentNode = stack.pop();
-        if (!currentNode || currentNode.isVisited) continue;
-
-        if (currentNode.isWall) continue;
-
-        currentNode.isVisited = true;
-        visitedNodesInOrder.push(currentNode);
-
-        if (currentNode === finishNode) return visitedNodesInOrder;
-
-        const neighbors = getUnvisitedNeighbors(currentNode, grid);
-        for (const neighbor of neighbors.reverse()) { // Reverse to explore in a more "DFS-like" visual manner
-            neighbor.previousNode = currentNode;
-            stack.push(neighbor);
-        }
-    }
-    return visitedNodesInOrder;
-}
-
-
-// A* Search Algorithm
-function aStar(grid: Node[][], startNode: Node, finishNode: Node) {
-    const openSet: Node[] = [];
-    const visitedNodesInOrder: Node[] = [];
-    
-    startNode.gScore = 0;
-    startNode.hScore = heuristic(startNode, finishNode);
-    startNode.fScore = startNode.hScore;
-    openSet.push(startNode);
-
-    while (openSet.length > 0) {
-        sortNodesByFScore(openSet);
-        const currentNode = openSet.shift();
-        if (!currentNode) continue;
-
-        if (currentNode.isWall) continue;
-
-        visitedNodesInOrder.push(currentNode);
-        if (currentNode === finishNode) return visitedNodesInOrder;
-
-        currentNode.isVisited = true;
-
-        const neighbors = getUnvisitedNeighbors(currentNode, grid);
-        for (const neighbor of neighbors) {
-            const tentativeGScore = currentNode.gScore + 1;
-            if (tentativeGScore < neighbor.gScore) {
-                neighbor.previousNode = currentNode;
-                neighbor.gScore = tentativeGScore;
-                neighbor.hScore = heuristic(neighbor, finishNode);
-                neighbor.fScore = neighbor.gScore + neighbor.hScore;
-                if (!openSet.some(node => node.row === neighbor.row && node.col === neighbor.col)) {
-                    openSet.push(neighbor);
-                }
-            }
-        }
-    }
-    return visitedNodesInOrder; // Return visited nodes if no path is found
-}
-
-function heuristic(nodeA: Node, nodeB: Node) {
-    // Manhattan distance
-    return Math.abs(nodeA.row - nodeB.row) + Math.abs(nodeA.col - nodeB.col);
-}
-
-function sortNodesByFScore(nodes: Node[]) {
-    nodes.sort((a, b) => a.fScore - b.fScore);
-}
-
-export default PathfindingVisualizer;

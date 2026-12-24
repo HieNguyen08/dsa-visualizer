@@ -1,575 +1,161 @@
-"use client";
+'use client';
 
-import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Search, Shuffle, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Slider } from '@/components/ui/slider';
-import { 
-  RotateCcw, 
-  Plus, 
-  Search, 
-  Trash2,
-  Hash,
-  ArrowRight
-} from 'lucide-react';
+import { ButtonRow, FILL, OpForm, SelectField } from '@/components/visualizers-advanced/kit';
+import { cn } from '@/lib/utils';
+import {
+  clearTable,
+  createTable,
+  describeTable,
+  entriesOf,
+  findEntry,
+  HASH_CODE,
+  HASH_FUNCTIONS,
+  insertEntry,
+  loadFactor,
+  MAX_ENTRIES,
+  rehash,
+  removeEntry,
+  STRATEGIES,
+  TABLE_SIZES,
+  type HashFunction,
+  type HashState,
+  type HashStep,
+  type Strategy,
+} from '@/lib/viz/hash-table';
+import { useOperationPlayer } from '@/lib/viz/use-operation-player';
+import { HistoryPanel, Workbench } from './parts/workbench';
 
-interface HashEntry {
-  key: string;
-  value: string;
-  hash: number;
-  isHighlighted?: boolean;
-  isCollision?: boolean;
-}
+const SAMPLES = [
+  ['táo', 'đỏ'],
+  ['chuối', 'vàng'],
+  ['nho', 'tím'],
+  ['cam', 'cam'],
+  ['xoài', 'vàng'],
+  ['dưa hấu', 'xanh'],
+  ['mận', 'đỏ'],
+  ['ổi', 'xanh'],
+  ['lê', 'vàng'],
+  ['dừa', 'nâu'],
+  ['vải', 'hồng'],
+  ['bưởi', 'xanh'],
+] as const;
+const initial = SAMPLES.slice(0, 4).reduce<HashState>((s, [key, value]) => insertEntry(s, key, value).state, createTable());
+const sizeOf = (s: HashState) => entriesOf(s).length;
+const requireKey = (key: string) => (key.trim() ? undefined : 'Khóa không được để trống.');
 
-interface HashTable {
-  table: (HashEntry | null)[][];
-  size: number;
-  loadFactor: number;
-}
+export function HashTableVisualizer() {
+  const { state, player, run, history, stats } = useOperationPlayer(initial, describeTable, sizeOf);
+  const count = sizeOf(state);
+  const load = loadFactor(state);
 
-const HashTableVisualizer = () => {
-  const [hashTable, setHashTable] = useState<HashTable>({
-    table: Array(7).fill(null).map(() => []),
-    size: 7,
-    loadFactor: 0
-  });
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [speed, setSpeed] = useState(1000);
-  const [inputKey, setInputKey] = useState('');
-  const [inputValue, setInputValue] = useState('');
-  const [searchKey, setSearchKey] = useState('');
-  const [currentStep, setCurrentStep] = useState('');
-  const [hashFunction, setHashFunction] = useState<'division' | 'multiplication'>('division');
-  const [collisionResolution, setCollisionResolution] = useState<'chaining' | 'linear' | 'quadratic'>('chaining');
-
-  // Hash function implementations
-  const hashFunctions = {
-    division: (key: string, tableSize: number): number => {
-      let hash = 0;
-      for (let i = 0; i < key.length; i++) {
-        hash += key.charCodeAt(i);
-      }
-      return hash % tableSize;
-    },
-    multiplication: (key: string, tableSize: number): number => {
-      const A = 0.6180339887; // (√5 - 1) / 2
-      let hash = 0;
-      for (let i = 0; i < key.length; i++) {
-        hash += key.charCodeAt(i);
-      }
-      return Math.floor(tableSize * ((hash * A) % 1));
-    }
-  };
-
-  const calculateHash = (key: string): number => {
-    return hashFunctions[hashFunction](key, hashTable.size);
-  };
-
-  const reset = () => {
-    setHashTable({
-      table: Array(hashTable.size).fill(null).map(() => []),
-      size: hashTable.size,
-      loadFactor: 0
-    });
-    setCurrentStep('Hash table reset');
-  };
-
-  const insert = async (key: string, value: string) => {
-    if (!key.trim() || !value.trim()) return;
-
-    setIsAnimating(true);
-    setCurrentStep(`Inserting key: "${key}" with value: "${value}"`);
-
-    const hash = calculateHash(key);
-    setCurrentStep(`Hash function result: ${hash}`);
-
-    await new Promise(resolve => setTimeout(resolve, speed));
-
-    const newTable = { ...hashTable };
-    
-    if (collisionResolution === 'chaining') {
-      // Check if key already exists in the chain
-      const existingIndex = newTable.table[hash].findIndex(entry => entry && entry.key === key);
-      
-      if (existingIndex !== -1) {
-        // Update existing entry
-        newTable.table[hash][existingIndex] = { key, value, hash, isHighlighted: true };
-        setCurrentStep(`Updated existing key "${key}" at index ${hash}`);
-      } else {
-        // Add to chain
-        const isCollision = newTable.table[hash].length > 0;
-        newTable.table[hash].push({ 
-          key, 
-          value, 
-          hash, 
-          isHighlighted: true, 
-          isCollision 
-        });
-        
-        if (isCollision) {
-          setCurrentStep(`Collision detected! Added to chain at index ${hash}`);
-        } else {
-          setCurrentStep(`Successfully inserted at index ${hash}`);
-        }
-      }
-    } else {
-      // Linear or quadratic probing
-      let index = hash;
-      let probe = 0;
-      
-      while (newTable.table[index].length > 0) {
-        if (collisionResolution === 'linear') {
-          index = (hash + probe + 1) % newTable.size;
-        } else { // quadratic
-          index = (hash + probe * probe) % newTable.size;
-        }
-        probe++;
-        
-        if (probe >= newTable.size) {
-          setCurrentStep('Hash table is full!');
-          setIsAnimating(false);
-          return;
-        }
-        
-        setCurrentStep(`Probing... trying index ${index}`);
-        await new Promise(resolve => setTimeout(resolve, speed / 2));
-      }
-      
-      newTable.table[index] = [{ key, value, hash: index, isHighlighted: true }];
-      setCurrentStep(`Inserted at index ${index} after ${probe} probes`);
-    }
-
-    // Calculate load factor
-    const totalEntries = newTable.table.reduce((sum, chain) => sum + chain.length, 0);
-    newTable.loadFactor = totalEntries / newTable.size;
-
-    setHashTable(newTable);
-
-    // Remove highlighting after animation
-    setTimeout(() => {
-      const finalTable = { ...newTable };
-      finalTable.table = finalTable.table.map(chain => 
-        chain.map(entry => entry ? { ...entry, isHighlighted: false } : entry)
-      );
-      setHashTable(finalTable);
-      setIsAnimating(false);
-    }, speed);
-  };
-
-  const search = async (key: string) => {
-    if (!key.trim()) return;
-
-    setIsAnimating(true);
-    setCurrentStep(`Searching for key: "${key}"`);
-
-    const hash = calculateHash(key);
-    setCurrentStep(`Hash function result: ${hash}`);
-
-    await new Promise(resolve => setTimeout(resolve, speed));
-
-    const newTable = { ...hashTable };
-    
-    if (collisionResolution === 'chaining') {
-      const chain = newTable.table[hash];
-      const found = chain.find(entry => entry && entry.key === key);
-      
-      if (found) {
-        // Highlight found entry
-        newTable.table[hash] = chain.map(entry => 
-          entry && entry.key === key 
-            ? { ...entry, isHighlighted: true }
-            : entry
-        );
-        setCurrentStep(`Found "${key}" at index ${hash} with value: "${found.value}"`);
-      } else {
-        setCurrentStep(`Key "${key}" not found at index ${hash}`);
-      }
-    } else {
-      // Linear or quadratic probing search
-      let index = hash;
-      let probe = 0;
-      let found = false;
-      
-      while (probe < newTable.size) {
-        const chain = newTable.table[index];
-        
-        if (chain.length === 0) {
-          setCurrentStep(`Key "${key}" not found (empty slot at index ${index})`);
-          break;
-        }
-        
-        const entry = chain[0]; // In probing, each slot has at most one entry
-        if (entry && entry.key === key) {
-          newTable.table[index] = [{ ...entry, isHighlighted: true }];
-          setCurrentStep(`Found "${key}" at index ${index} with value: "${entry.value}"`);
-          found = true;
-          break;
-        }
-        
-        if (collisionResolution === 'linear') {
-          index = (hash + probe + 1) % newTable.size;
-        } else {
-          index = (hash + probe * probe) % newTable.size;
-        }
-        probe++;
-        
-        setCurrentStep(`Probing... checking index ${index}`);
-        await new Promise(resolve => setTimeout(resolve, speed / 2));
-      }
-      
-      if (!found && probe >= newTable.size) {
-        setCurrentStep(`Key "${key}" not found after checking all slots`);
-      }
-    }
-
-    setHashTable(newTable);
-
-    // Remove highlighting
-    setTimeout(() => {
-      const finalTable = { ...newTable };
-      finalTable.table = finalTable.table.map(chain => 
-        chain.map(entry => entry ? { ...entry, isHighlighted: false } : entry)
-      );
-      setHashTable(finalTable);
-      setIsAnimating(false);
-    }, speed);
-  };
-
-  const remove = async (key: string) => {
-    if (!key.trim()) return;
-
-    setIsAnimating(true);
-    setCurrentStep(`Removing key: "${key}"`);
-
-    const hash = calculateHash(key);
-    await new Promise(resolve => setTimeout(resolve, speed));
-
-    const newTable = { ...hashTable };
-    
-    if (collisionResolution === 'chaining') {
-      const chain = newTable.table[hash];
-      const index = chain.findIndex(entry => entry && entry.key === key);
-      
-      if (index !== -1) {
-        chain.splice(index, 1);
-        setCurrentStep(`Removed "${key}" from index ${hash}`);
-      } else {
-        setCurrentStep(`Key "${key}" not found for removal`);
-      }
-    } else {
-      // Probing removal
-      let index = hash;
-      let probe = 0;
-      let found = false;
-      
-      while (probe < newTable.size && newTable.table[index].length > 0) {
-        const entry = newTable.table[index][0];
-        if (entry && entry.key === key) {
-          newTable.table[index] = [];
-          setCurrentStep(`Removed "${key}" from index ${index}`);
-          found = true;
-          break;
-        }
-        
-        if (collisionResolution === 'linear') {
-          index = (hash + probe + 1) % newTable.size;
-        } else {
-          index = (hash + probe * probe) % newTable.size;
-        }
-        probe++;
-      }
-      
-      if (!found) {
-        setCurrentStep(`Key "${key}" not found for removal`);
-      }
-    }
-
-    // Recalculate load factor
-    const totalEntries = newTable.table.reduce((sum, chain) => sum + chain.length, 0);
-    newTable.loadFactor = totalEntries / newTable.size;
-
-    setHashTable(newTable);
-    setIsAnimating(false);
-  };
-
-  const resizeTable = (newSize: number) => {
-    if (isAnimating) return;
-    
-    const oldEntries: HashEntry[] = [];
-    hashTable.table.forEach(chain => {
-      chain.forEach(entry => {
-        if (entry) oldEntries.push(entry);
-      });
-    });
-
-    const newTable: HashTable = {
-      table: Array(newSize).fill(null).map(() => []),
-      size: newSize,
-      loadFactor: 0
-    };
-
-    // Rehash all entries
-    oldEntries.forEach(entry => {
-      const newHash = hashFunctions[hashFunction](entry.key, newSize);
-      newTable.table[newHash].push({ ...entry, hash: newHash });
-    });
-
-    newTable.loadFactor = oldEntries.length / newSize;
-    setHashTable(newTable);
-    setCurrentStep(`Resized hash table to ${newSize} and rehashed all entries`);
+  const withKey = (operation: typeof findEntry) => ({ key }: Record<string, string>) => {
+    const problem = requireKey(key);
+    if (problem) return problem;
+    run((s) => operation(s, key.trim()));
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto p-6 space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Hash className="w-6 h-6" />
-            Hash Table Visualizer
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {/* Controls */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Operations</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Key"
-                    value={inputKey}
-                    onChange={(e) => setInputKey(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Input
-                    placeholder="Value"
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button
-                    onClick={() => insert(inputKey, inputValue)}
-                    disabled={isAnimating}
-                    className="flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Insert
-                  </Button>
-                </div>
-
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Search key"
-                    value={searchKey}
-                    onChange={(e) => setSearchKey(e.target.value)}
-                    className="flex-1"
-                  />
-                  <Button
-                    onClick={() => search(searchKey)}
-                    disabled={isAnimating}
-                    variant="outline"
-                    className="flex items-center gap-2"
-                  >
-                    <Search className="w-4 h-4" />
-                    Search
-                  </Button>
-                  <Button
-                    onClick={() => remove(searchKey)}
-                    disabled={isAnimating}
-                    variant="destructive"
-                    className="flex items-center gap-2"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Remove
-                  </Button>
-                </div>
-
-                <div className="flex gap-2">
-                  <Button
-                    onClick={reset}
-                    disabled={isAnimating}
-                    variant="outline"
-                  >
-                    <RotateCcw className="w-4 h-4 mr-2" />
-                    Reset
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Settings</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium">Hash Function</label>
-                  <select
-                    value={hashFunction}
-                    onChange={(e) => setHashFunction(e.target.value as 'division' | 'multiplication')}
-                    className="w-full mt-1 p-2 border rounded"
-                  >
-                    <option value="division">Division Method</option>
-                    <option value="multiplication">Multiplication Method</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-sm font-medium">Collision Resolution</label>
-                  <select
-                    value={collisionResolution}
-                    onChange={(e) => setCollisionResolution(e.target.value as 'chaining' | 'linear' | 'quadratic')}
-                    className="w-full mt-1 p-2 border rounded"
-                  >
-                    <option value="chaining">Separate Chaining</option>
-                    <option value="linear">Linear Probing</option>
-                    <option value="quadratic">Quadratic Probing</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-sm font-medium">Table Size</label>
-                  <div className="flex gap-2 mt-1">
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      onClick={() => resizeTable(7)}
-                      disabled={isAnimating}
-                    >
-                      7
-                    </Button>
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      onClick={() => resizeTable(11)}
-                      disabled={isAnimating}
-                    >
-                      11
-                    </Button>
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      onClick={() => resizeTable(17)}
-                      disabled={isAnimating}
-                    >
-                      17
-                    </Button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-sm font-medium">Animation Speed</label>
-                  <Slider
-                    value={[speed]}
-                    onValueChange={(value) => setSpeed(2100 - value[0])}
-                    max={2000}
-                    min={100}
-                    step={100}
-                    className="mt-2"
-                  />
-                  <div className="text-xs text-gray-500 mt-1">
-                    Speed: {Math.round((2100 - speed) / 200 * 10) / 10}x
-                  </div>
-                </div>
-
-                <div className="p-3 bg-gray-50 rounded">
-                  <div className="text-xs text-gray-600">
-                    <div>Load Factor: {(hashTable.loadFactor * 100).toFixed(1)}%</div>
-                    <div>Table Size: {hashTable.size}</div>
-                    <div>Total Entries: {hashTable.table.reduce((sum, chain) => sum + chain.length, 0)}</div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+    <Workbench
+      player={player}
+      code={HASH_CODE[state.strategy === 'chaining' ? 'chaining' : 'probing']}
+      aside={<HistoryPanel history={history} />}
+      legend={[
+        ['compare', 'Ô đang xét'],
+        ['active', 'Ô vừa ghi'],
+        ['done', 'Tìm thấy'],
+        ['swap', 'Va chạm / xóa'],
+        ...(state.strategy === 'chaining' ? [] : [[<span key="t" aria-hidden className="size-3 rounded-sm border border-dashed border-viz-swap" />, 'Ô đã xóa (tombstone)'] as [React.ReactNode, string]]),
+      ]}
+      stats={[
+        ['Số phần tử', count],
+        ['Hệ số tải', load.toFixed(2).replace('.', ',')],
+        ['Ô trống', state.slots.filter((slot) => slot.entries.length === 0).length],
+        ['Chuỗi dài nhất', Math.max(...state.slots.map((slot) => slot.entries.length))],
+        ['Tổng thao tác', stats.total],
+      ]}
+      controls={
+        <>
+          <OpForm
+            title="Thêm hoặc cập nhật"
+            fields={[
+              { name: 'key', label: 'Khóa', placeholder: 'táo', maxLength: 12 },
+              { name: 'value', label: 'Giá trị', placeholder: 'đỏ', maxLength: 12 },
+            ]}
+            hint={`Tối đa ${MAX_ENTRIES} phần tử.`}
+            actions={[
+              {
+                label: 'Thêm',
+                run: ({ key, value }) => {
+                  const problem = requireKey(key) ?? (value.trim() ? undefined : 'Giá trị không được để trống.');
+                  if (problem) return problem;
+                  run((s) => insertEntry(s, key.trim(), value.trim()));
+                },
+              },
+              {
+                label: 'Mẫu ngẫu nhiên',
+                icon: <Shuffle />,
+                run: () => {
+                  const used = new Set(entriesOf(state).map((e) => e.key));
+                  const free = SAMPLES.filter(([key]) => !used.has(key));
+                  if (!free.length) return 'Đã dùng hết khóa mẫu, hãy tự nhập khóa.';
+                  const [key, value] = free[Math.floor(Math.random() * free.length)];
+                  run((s) => insertEntry(s, key, value));
+                },
+              },
+            ]}
+          />
+          <OpForm
+            title="Tìm hoặc xóa theo khóa"
+            fields={[{ name: 'key', label: 'Khóa cần tìm hoặc xóa', placeholder: 'Ví dụ: nho', maxLength: 12 }]}
+            actions={[
+              { label: 'Tìm', icon: <Search />, run: withKey(findEntry) },
+              { label: 'Xóa', icon: <X />, run: withKey(removeEntry) },
+            ]}
+          />
+          <SelectField label="Xử lý va chạm" value={state.strategy} options={Object.entries(STRATEGIES) as [Strategy, string][]} onChange={(strategy) => run((s) => rehash(s, { strategy }))} />
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField label="Hàm băm" value={state.hash} options={Object.entries(HASH_FUNCTIONS) as [HashFunction, string][]} onChange={(hash) => run((s) => rehash(s, { hash }))} />
+            <SelectField label="Kích thước" value={String(state.slots.length)} options={TABLE_SIZES.map((n) => [String(n), `${n} ô`] as const)} onChange={(size) => run((s) => rehash(s, { size: Number(size) }))} />
           </div>
-
-          {/* Status */}
-          <Card className="mb-6">
-            <CardContent className="p-4">
-              <div className="text-center">
-                <p className="text-lg font-medium text-blue-600">{currentStep || 'Ready to perform operations'}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Hash Table Visualization */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Hash Table</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {hashTable.table.map((chain, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <div className="w-8 h-8 border-2 border-gray-300 rounded flex items-center justify-center text-sm font-bold">
-                      {index}
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-gray-400" />
-                    <div className="flex gap-1 min-h-[36px] items-center flex-wrap">
-                      {chain.length === 0 ? (
-                        <div className="px-3 py-1 bg-gray-100 rounded text-sm text-gray-500">
-                          empty
-                        </div>
-                      ) : (
-                        chain.map((entry, entryIndex) => entry && (
-                          <div key={entryIndex} className="flex items-center gap-1">
-                            <div
-                              className={`px-3 py-1 rounded text-sm font-medium border-2 transition-colors ${
-                                entry.isHighlighted
-                                  ? 'bg-yellow-200 border-yellow-400 text-yellow-800'
-                                  : entry.isCollision
-                                  ? 'bg-red-100 border-red-400 text-red-800'
-                                  : 'bg-blue-100 border-blue-400 text-blue-800'
-                              }`}
-                            >
-                              {entry.key}: {entry.value}
-                            </div>
-                            {entryIndex < chain.length - 1 && collisionResolution === 'chaining' && (
-                              <ArrowRight className="w-3 h-3 text-gray-400" />
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Legend */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Legend</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-4">
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-blue-100 border border-blue-400 rounded"></div>
-                  <span className="text-sm">Normal Entry</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-red-100 border border-red-400 rounded"></div>
-                  <span className="text-sm">Collision</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-yellow-200 border border-yellow-400 rounded"></div>
-                  <span className="text-sm">Currently Highlighted</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-gray-100 border border-gray-300 rounded"></div>
-                  <span className="text-sm">Empty Slot</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </CardContent>
-      </Card>
-    </div>
+          <ButtonRow>
+            <Button size="sm" variant="outline" onClick={() => run(clearTable)}>
+              <Trash2 /> Xóa hết
+            </Button>
+          </ButtonRow>
+        </>
+      }
+    >
+      <Slots step={player.step} />
+    </Workbench>
   );
-};
+}
 
-export default HashTableVisualizer;
+function Slots({ step }: { step: HashStep }) {
+  return (
+    <ol className={cn('grid gap-x-6 gap-y-1.5', step.slots.length > 7 && 'md:grid-cols-2')}>
+      {step.slots.map((slot, i) => {
+        const tone = step.tones[i];
+        const order = step.probes.lastIndexOf(i);
+        return (
+          <li key={i} className="flex min-h-10 min-w-0 items-center gap-2">
+            <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-md border font-mono text-sm font-semibold transition-colors motion-reduce:transition-none', tone && FILL[tone])}>{i}</span>
+            <div className={cn('flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-1.5 py-1', slot.tombstone && 'border-dashed border-viz-swap')}>
+              {slot.entries.map((entry, k) => (
+                <span key={entry.key} className="flex min-w-0 items-center gap-1.5">
+                  {k > 0 && <span aria-hidden className="text-muted-foreground">→</span>}
+                  <span className={cn('max-w-full truncate rounded px-2 py-0.5 font-mono text-[13px]', FILL[entry.key === step.activeKey && tone ? tone : 'default'])}>
+                    {entry.key}: {entry.value}
+                  </span>
+                </span>
+              ))}
+              {slot.entries.length === 0 && <span className="px-1 text-xs text-muted-foreground">{slot.tombstone ? 'đã xóa' : 'trống'}</span>}
+            </div>
+            {step.probes.length > 1 && <span className="w-5 shrink-0 font-mono text-xs text-muted-foreground">{order >= 0 && `#${order + 1}`}</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

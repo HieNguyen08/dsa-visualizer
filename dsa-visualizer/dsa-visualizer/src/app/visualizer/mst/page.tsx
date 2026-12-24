@@ -1,67 +1,46 @@
-import EnhancedMSTVisualizer from '@/components/visualizers/enhanced-mst-visualizer';
-import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
+import { AlgorithmPrinciple } from '@/components/shared/algorithm-principle';
+import { lessonMetadata, VisualizerPage } from '@/components/shared/visualizer-page';
+import { MstVisualizer } from '@/components/visualizers/mst-visualizer';
 
-export default function MSTPage() {
+export const metadata = lessonMetadata('mst');
+
+export default function MstPage() {
   return (
-    <div className="container mx-auto py-8 flex flex-col items-center">
-      <div className="w-full max-w-7xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">Cây Khung Tối Thiểu (MST)</h1>
-            <p className="text-muted-foreground mb-6 max-w-2xl">
-              Cây Khung Tối Thiểu là cây con của đồ thị kết nối tất cả các đỉnh với tổng trọng số các cạnh nhỏ nhất.
-              Khám phá thuật toán Kruskal và Prim với Union-Find.
-            </p>
-          </div>
-          <div className="mb-4 sm:mb-0">
-            <AlgorithmPrinciple 
-              title="Cây Khung Tối Thiểu (MST)"
-              description="Tìm cây con có tổng trọng số nhỏ nhất kết nối tất cả đỉnh trong đồ thị có trọng số."
-              timeComplexity={{
-                best: "O(E log V)",
-                average: "O(E log V)", 
-                worst: "O(E log V)"
-              }}
-              spaceComplexity="O(V)"
-              principles={[
-                "Greedy approach: chọn cạnh nhỏ nhất không tạo chu trình",
-                "Kruskal: sort edges, Union-Find để check cycles",
-                "Prim: grow tree từ một đỉnh",
-                "Cut property và cycle property"
-              ]}
-              keySteps={[
-                "Kruskal: Sort tất cả edges theo weight",
-                "Sử dụng Union-Find để check cycle",
-                "Thêm edge nếu không tạo cycle",
-                "Prim: Bắt đầu từ một đỉnh arbitrary",
-                "Chọn minimum weight edge từ tree đến non-tree vertex"
-              ]}
-              applications={[
-                "Network design (telecommunications, transportation)",
-                "Circuit design và VLSI routing",
-                "Cluster analysis trong data mining",
-                "Image segmentation",
-                "Approximation algorithms cho TSP",
-                "Social network analysis",
-                "Phylogenetic tree construction",
-                "Computer graphics (mesh generation)"
-              ]}
-              advantages={[
-                "Guaranteed optimal solution",
-                "Efficient với sparse graphs",
-                "Multiple algorithms available (Kruskal, Prim)",
-                "Applicable cho real-world optimization"
-              ]}
-              disadvantages={[
-                "Chỉ áp dụng cho connected graphs",
-                "Cần đồ thị có trọng số",
-                "Kruskal cần sort edges O(E log E)"
-              ]}
-            />
-          </div>
-        </div>
-        <EnhancedMSTVisualizer />
-      </div>
-    </div>
+    <VisualizerPage
+      algorithmId="mst"
+      principle={
+        <AlgorithmPrinciple
+          title="Cây khung nhỏ nhất"
+          description="Chọn tập cạnh nối mọi đỉnh của đồ thị vô hướng với tổng trọng số nhỏ nhất."
+          timeComplexity={{ best: 'O(E log E)', average: 'O(E log E)', worst: 'O(E log V)' }}
+          spaceComplexity="O(V + E)"
+          principles={[
+            'Cây khung của V đỉnh có đúng V - 1 cạnh',
+            'Cạnh nhẹ nhất băng qua một lát cắt luôn thuộc một cây khung nhỏ nhất',
+            'Đồ thị không liên thông cho rừng khung',
+          ]}
+          keySteps={[
+            'Kruskal: sắp cạnh tăng dần, nhận cạnh không tạo chu trình (kiểm tra bằng Union-Find)',
+            'Prim: từ một đỉnh, liên tục nhận cạnh nhẹ nhất nối cây với bên ngoài',
+          ]}
+          applications={[
+            'Thiết kế mạng điện, cáp và đường ống',
+            'Phân cụm dữ liệu',
+            'Xấp xỉ bài toán người du lịch',
+            'Sinh mê cung',
+          ]}
+          advantages={[
+            'Tham lam nhưng luôn cho kết quả tối ưu',
+            'Kruskal hợp với đồ thị thưa, Prim hợp với đồ thị dày',
+          ]}
+          disadvantages={[
+            'Chỉ áp dụng cho đồ thị vô hướng',
+            'Cây khung nhỏ nhất không cho đường đi ngắn nhất giữa hai đỉnh',
+          ]}
+        />
+      }
+    >
+      <MstVisualizer />
+    </VisualizerPage>
   );
 }

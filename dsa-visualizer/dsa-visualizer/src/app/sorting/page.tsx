@@ -1,69 +1,48 @@
-import SortingVisualizer from "@/components/visualizers/sorting-visualizer";
-import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
+import { AlgorithmPrinciple } from '@/components/shared/algorithm-principle';
+import { lessonMetadata, VisualizerPage } from '@/components/shared/visualizer-page';
+import { SortingVisualizer } from '@/components/visualizers/sorting-visualizer';
+
+export const metadata = lessonMetadata('sorting');
 
 export default function SortingPage() {
   return (
-    <div className="container mx-auto py-8">
-      <div className="w-full">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div className="text-center sm:text-left">
-            <h1 className="text-3xl font-bold mb-2">Thuật Toán Sắp Xếp</h1>
-            <p className="text-muted-foreground mb-6 max-w-3xl">
-              Thuật toán sắp xếp là một phần cơ bản của khoa học máy tính.
-              Chúng sắp xếp các mục theo một trình tự, giúp dữ liệu dễ tìm kiếm và phân tích hơn.
-              Trực quan hóa quy trình của chúng bên dưới.
-            </p>
-          </div>
-          <div className="flex justify-center sm:justify-end mb-4 sm:mb-0">
-            <AlgorithmPrinciple 
-              title="Thuật Toán Sắp Xếp"
-              description="Các thuật toán sắp xếp tổ chức dữ liệu theo thứ tự tăng dần hoặc giảm dần để tăng hiệu quả tìm kiếm và xử lý."
-              timeComplexity={{
-                best: "O(n) - O(n log n)",
-                average: "O(n log n) - O(n²)", 
-                worst: "O(n²)"
-              }}
-              spaceComplexity="O(1) - O(n)"
-              principles={[
-                "So sánh và hoán đổi các phần tử",
-                "Chia để trị (divide and conquer)",
-                "Sắp xếp tại chỗ (in-place) hoặc sử dụng bộ nhớ phụ",
-                "Ổn định (stable) hoặc không ổn định",
-                "Thích ứng với dữ liệu đã được sắp xếp một phần"
-              ]}
-              keySteps={[
-                "Xác định tiêu chí sắp xếp (tăng dần/giảm dần)",
-                "Chọn thuật toán phù hợp dựa trên kích thước dữ liệu",
-                "So sánh và sắp xếp theo quy tắc đã định",
-                "Lặp lại cho đến khi hoàn thành",
-                "Kiểm tra tính đúng đắn của kết quả"
-              ]}
-              applications={[
-                "Sắp xếp dữ liệu trong cơ sở dữ liệu",
-                "Tối ưu hóa thuật toán tìm kiếm",
-                "Xử lý dữ liệu lớn (Big Data)",
-                "Giao diện người dùng (sắp xếp danh sách)",
-                "Thuật toán đồ họa và game",
-                "Phân tích thống kê",
-                "Nén dữ liệu",
-                "Lập lịch hệ điều hành"
-              ]}
-              advantages={[
-                "Tăng tốc độ tìm kiếm dữ liệu",
-                "Cải thiện hiệu quả xử lý dữ liệu",
-                "Dễ dàng phát hiện trùng lặp",
-                "Hỗ trợ các thuật toán khác như tìm kiếm nhị phân"
-              ]}
-              disadvantages={[
-                "Một số thuật toán có độ phức tạp cao",
-                "Có thể tốn bộ nhớ với dữ liệu lớn",
-                "Không phải lúc nào cũng cần thiết cho dữ liệu nhỏ"
-              ]}
-            />
-          </div>
-        </div>
-        <SortingVisualizer />
-      </div>
-    </div>
+    <VisualizerPage
+      algorithmId="sorting"
+      principle={
+        <AlgorithmPrinciple
+          title="Thuật toán sắp xếp"
+          description="Mười thuật toán trên cùng một mảng, từng phép so sánh và từng lần ghi."
+          timeComplexity={{ best: 'O(n)', average: 'O(n log n)', worst: 'O(n²)' }}
+          spaceComplexity="O(1) đến O(n)"
+          principles={[
+            'Sắp xếp dựa trên so sánh cần ít nhất cỡ n log n phép so sánh trong trường hợp tệ nhất',
+            'Radix và Bucket Sort vượt giới hạn đó nhờ dùng giá trị của khóa',
+            'Ổn định: phần tử bằng nhau giữ nguyên thứ tự ban đầu',
+          ]}
+          keySteps={[
+            'Chọn thuật toán và dạng dữ liệu',
+            'Phát hoặc đi từng bước',
+            'Theo dõi số lần so sánh và ghi mảng',
+            'Đổi dạng dữ liệu để thấy trường hợp tốt và xấu',
+          ]}
+          applications={[
+            'Chuẩn bị cho tìm kiếm nhị phân',
+            'Xếp hạng và báo cáo',
+            'Loại bỏ trùng lặp',
+            'Phép kết trong cơ sở dữ liệu',
+          ]}
+          advantages={[
+            'Dữ liệu có thứ tự giúp nhiều thao tác sau nhanh hơn',
+            'Insertion Sort rất tốt với mảng nhỏ hoặc gần có thứ tự',
+          ]}
+          disadvantages={[
+            'Không có thuật toán tốt nhất cho mọi trường hợp',
+            'Bubble và Selection Sort quá chậm với dữ liệu lớn',
+          ]}
+        />
+      }
+    >
+      <SortingVisualizer />
+    </VisualizerPage>
   );
 }

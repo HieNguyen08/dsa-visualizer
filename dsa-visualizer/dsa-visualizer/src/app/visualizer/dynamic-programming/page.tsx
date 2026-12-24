@@ -1,67 +1,51 @@
-import EnhancedDynamicProgrammingVisualizer from '@/components/visualizers/enhanced-dynamic-programming-visualizer';
-import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
+import { AlgorithmPrinciple } from '@/components/shared/algorithm-principle';
+import { lessonMetadata, VisualizerPage } from '@/components/shared/visualizer-page';
+import { DynamicProgrammingVisualizer } from '@/components/visualizers/dynamic-programming-visualizer';
+
+export const metadata = lessonMetadata('dynamic-programming');
 
 export default function DynamicProgrammingPage() {
   return (
-    <div className="container mx-auto py-8 flex flex-col items-center">
-      <div className="w-full max-w-7xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">Quy Hoạch Động</h1>
-            <p className="text-muted-foreground mb-6 max-w-2xl">
-              Quy hoạch động là phương pháp giải thuật tối ưu hóa bằng cách chia bài toán thành các bài toán con,
-              lưu trữ kết quả và sử dụng lại để tránh tính toán trùng lặp.
-            </p>
-          </div>
-          <div className="mb-4 sm:mb-0">
-            <AlgorithmPrinciple 
-              title="Quy Hoạch Động"
-              description="Kỹ thuật tối ưu hóa kết hợp divide-and-conquer với memoization để giải quyết các bài toán có cấu trúc con tối ưu."
-              timeComplexity={{
-                best: "O(n)",
-                average: "O(n²) - O(n³)", 
-                worst: "O(2^n) → O(n²)"
-              }}
-              spaceComplexity="O(n) - O(n²)"
-              principles={[
-                "Optimal substructure property",
-                "Overlapping subproblems",
-                "Memoization hoặc tabulation",
-                "Bottom-up hoặc top-down approach"
-              ]}
-              keySteps={[
-                "Xác định recursive relation",
-                "Định nghĩa base cases",
-                "Xác định overlapping subproblems",
-                "Chọn memoization hoặc tabulation",
-                "Implement solution với DP table"
-              ]}
-              applications={[
-                "Longest Common Subsequence (LCS)",
-                "Knapsack Problem",
-                "Edit Distance",
-                "Fibonacci sequence optimization",
-                "Path counting problems",
-                "Optimal Binary Search Trees",
-                "Matrix Chain Multiplication",
-                "Coin Change Problem"
-              ]}
-              advantages={[
-                "Giảm exponential time thành polynomial",
-                "Tránh redundant calculations",
-                "Systemic approach cho optimization problems",
-                "Có thể optimize space complexity"
-              ]}
-              disadvantages={[
-                "Cần thêm memory cho memoization",
-                "Không phù hợp với mọi recursive problems",
-                "Có thể phức tạp để implement đúng"
-              ]}
-            />
-          </div>
-        </div>
-        <EnhancedDynamicProgrammingVisualizer />
-      </div>
-    </div>
+    <VisualizerPage
+      algorithmId="dynamic-programming"
+      principle={
+        <AlgorithmPrinciple
+          title="Quy hoạch động"
+          description="Chia bài toán thành các bài toán con chồng lấn, giải mỗi bài một lần và lưu kết quả vào bảng."
+          timeComplexity={{ best: 'O(n)', average: 'O(n²)', worst: 'O(n³)' }}
+          spaceComplexity="O(n) đến O(n²)"
+          principles={[
+            'Cấu trúc con tối ưu: lời giải lớn ghép từ lời giải nhỏ',
+            'Bài toán con chồng lấn nên lưu lại có lợi',
+            'Thứ tự điền bảng phải bảo đảm các ô cần dùng đã có',
+          ]}
+          keySteps={[
+            'Định nghĩa ý nghĩa của dp[i][j]',
+            'Viết công thức truy hồi',
+            'Điền trường hợp cơ sở',
+            'Điền bảng theo thứ tự phụ thuộc',
+            'Truy vết để dựng lại lời giải',
+          ]}
+          applications={[
+            'So sánh văn bản và chuỗi DNA',
+            'Kiểm tra chính tả',
+            'Phân bổ nguồn lực',
+            'Đổi tiền',
+            'Tối ưu thứ tự phép kết trong cơ sở dữ liệu',
+          ]}
+          advantages={[
+            'Biến nhiều bài toán từ thời gian mũ thành đa thức',
+            'Luôn cho kết quả tối ưu khi công thức đúng',
+          ]}
+          disadvantages={[
+            'Tốn bộ nhớ cho bảng',
+            'Khó tìm công thức truy hồi',
+            'Balo và đổi tiền chỉ giả đa thức: phụ thuộc vào độ lớn của số',
+          ]}
+        />
+      }
+    >
+      <DynamicProgrammingVisualizer />
+    </VisualizerPage>
   );
 }
