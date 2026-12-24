@@ -1,4 +1,4 @@
-import MergeSortVisualizer from "@/components/visualizers/merge-sort-visualizer-new";
+import MergeSortVisualizer from "@/components/visualizers/merge-sort-visualizer";
 import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
 
 export default function MergeSortPage() {
