@@ -1,27 +1,14 @@
-"use client";
+'use client';
 
-import React from 'react';
+import type { ReactNode } from 'react';
+import { Check, Info, Minus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Info, Clock, Zap, BookOpen } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 interface AlgorithmPrincipleProps {
   title: string;
   description: string;
-  timeComplexity: {
-    best?: string;
-    average?: string;
-    worst?: string;
-  };
+  timeComplexity: { best?: string; average?: string; worst?: string };
   spaceComplexity: string;
   principles: string[];
   applications: string[];
@@ -30,182 +17,81 @@ interface AlgorithmPrincipleProps {
   keySteps?: string[];
 }
 
-export const AlgorithmPrinciple: React.FC<AlgorithmPrincipleProps> = ({
-  title,
-  description,
-  timeComplexity,
-  spaceComplexity,
-  principles,
-  applications,
-  advantages,
-  disadvantages = [],
-  keySteps = []
-}) => {
+export function AlgorithmPrinciple({ title, description, timeComplexity, spaceComplexity, principles, applications, advantages, disadvantages = [], keySteps = [] }: AlgorithmPrincipleProps) {
+  const complexity = [
+    ['Tốt nhất', timeComplexity.best],
+    ['Trung bình', timeComplexity.average],
+    ['Tệ nhất', timeComplexity.worst],
+    ['Bộ nhớ', spaceComplexity],
+  ].filter(([, value]) => value);
+
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" className="gap-2">
-          <Info className="w-4 h-4" />
-          Nguyên lý thuật toán
+        <Button variant="outline" size="sm">
+          <Info />
+          Nguyên lý
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-primary">
-            {title}
-          </DialogTitle>
-          <DialogDescription className="text-lg">
-            {description}
-          </DialogDescription>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle className="text-xl sm:text-2xl">{title}</DialogTitle>
+          <DialogDescription className="text-base">{description}</DialogDescription>
         </DialogHeader>
-
-        <div className="grid gap-6 mt-6">
-          {/* Time & Space Complexity */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-blue-600" />
-                  Độ phức tạp thời gian
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {timeComplexity.best && (
-                    <div className="flex justify-between">
-                      <span>Tốt nhất:</span>
-                      <Badge variant="secondary">{timeComplexity.best}</Badge>
-                    </div>
-                  )}
-                  {timeComplexity.average && (
-                    <div className="flex justify-between">
-                      <span>Trung bình:</span>
-                      <Badge variant="secondary">{timeComplexity.average}</Badge>
-                    </div>
-                  )}
-                  {timeComplexity.worst && (
-                    <div className="flex justify-between">
-                      <span>Tệ nhất:</span>
-                      <Badge variant="destructive">{timeComplexity.worst}</Badge>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Zap className="w-5 h-5 text-green-600" />
-                  Độ phức tạp không gian
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex justify-center">
-                  <Badge variant="outline" className="text-lg px-4 py-2">
-                    {spaceComplexity}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Key Principles */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-purple-600" />
-                Nguyên lý chính
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-2">
-                {principles.map((principle, index) => (
-                  <li key={index} className="flex items-start gap-2">
-                    <span className="w-2 h-2 bg-primary rounded-full mt-2 flex-shrink-0"></span>
-                    <span>{principle}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
-          {/* Key Steps */}
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
+          {complexity.map(([label, value]) => (
+            <div key={label} className="bg-card px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="font-mono text-sm font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="grid gap-x-8 gap-y-6 pt-2 sm:grid-cols-2">
+          <Section title="Ý tưởng chính">
+            <ul className="list-disc space-y-1.5 pl-5">{principles.map(item)}</ul>
+          </Section>
           {keySteps.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Các bước chính</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ol className="space-y-3">
-                  {keySteps.map((step, index) => (
-                    <li key={index} className="flex gap-3">
-                      <span className="flex-shrink-0 w-6 h-6 bg-primary text-primary-foreground rounded-full flex items-center justify-center text-sm font-medium">
-                        {index + 1}
-                      </span>
-                      <span>{step}</span>
-                    </li>
-                  ))}
-                </ol>
-              </CardContent>
-            </Card>
+            <Section title="Các bước">
+              <ol className="list-decimal space-y-1.5 pl-5">{keySteps.map(item)}</ol>
+            </Section>
           )}
-
-          {/* Applications */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Ứng dụng thực tế</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {applications.map((app, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
-                    <span className="text-sm">{app}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Advantages & Disadvantages */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg text-green-700">Ưu điểm</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-1">
-                  {advantages.map((advantage, index) => (
-                    <li key={index} className="flex items-start gap-2 text-sm">
-                      <span className="text-green-500 font-bold">+</span>
-                      <span>{advantage}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-
-            {disadvantages.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg text-red-700">Nhược điểm</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="space-y-1">
-                    {disadvantages.map((disadvantage, index) => (
-                      <li key={index} className="flex items-start gap-2 text-sm">
-                        <span className="text-red-500 font-bold">-</span>
-                        <span>{disadvantage}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            )}
-          </div>
+          <Section title="Ưu điểm">
+            <Marked items={advantages} icon={<Check aria-hidden className="mt-1 size-4 shrink-0 text-success" />} />
+          </Section>
+          {disadvantages.length > 0 && (
+            <Section title="Hạn chế">
+              <Marked items={disadvantages} icon={<Minus aria-hidden className="mt-1 size-4 shrink-0 text-destructive" />} />
+            </Section>
+          )}
+          <Section title="Ứng dụng" wide>
+            <ul className="grid list-disc gap-x-8 gap-y-1.5 pl-5 sm:grid-cols-2">{applications.map(item)}</ul>
+          </Section>
         </div>
       </DialogContent>
     </Dialog>
   );
-};
+}
+
+const item = (text: string) => <li key={text}>{text}</li>;
+
+function Section({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <section className={wide ? 'sm:col-span-2' : undefined}>
+      <h3 className="mb-2 font-semibold">{title}</h3>
+      <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
+    </section>
+  );
+}
+
+function Marked({ items, icon }: { items: string[]; icon: ReactNode }) {
+  return (
+    <ul className="space-y-1.5">
+      {items.map((text) => (
+        <li key={text} className="flex gap-2">
+          {icon}
+          <span>{text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

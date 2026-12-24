@@ -1,67 +1,49 @@
-import MessageQueueSchedulerVisualizer from '@/components/visualizers/message-queue-scheduler-visualizer';
-import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
+import { AlgorithmPrinciple } from '@/components/shared/algorithm-principle';
+import { lessonMetadata, VisualizerPage } from '@/components/shared/visualizer-page';
+import { SchedulerVisualizer } from '@/components/visualizers/scheduler-visualizer';
+
+export const metadata = lessonMetadata('message-queue');
 
 export default function MessageQueuePage() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto py-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">Bộ Lập Lịch Message Queue</h1>
-            <p className="text-muted-foreground mb-6 max-w-2xl">
-              Trình mô phỏng hệ thống lập lịch message queue nâng cao với các thuật toán scheduling khác nhau
-              và metrics thời gian thực.
-            </p>
-          </div>
-          <div className="mb-4 sm:mb-0">
-            <AlgorithmPrinciple 
-              title="Bộ Lập Lịch Message Queue"
-              description="Hệ thống scheduling phức tạp để quản lý và xử lý message queues với nhiều thuật toán scheduling khác nhau."
-              timeComplexity={{
-                best: "O(1) - O(log n)",
-                average: "O(log n)", 
-                worst: "O(n)"
-              }}
-              spaceComplexity="O(n)"
-              principles={[
-                "FIFO, Priority, SJF, Round Robin scheduling",
-                "Real-time metrics tracking",
-                "Queue management và load balancing",
-                "Throughput và latency optimization"
-              ]}
-              keySteps={[
-                "Message arrives vào queue system",
-                "Scheduler chọn message theo algorithm",
-                "Processing message với simulated work time",
-                "Update metrics (wait time, response time)",
-                "Continue với next message trong queue"
-              ]}
-              applications={[
-                "Distributed systems message processing",
-                "Microservices communication",
-                "Event-driven architectures",
-                "Task scheduling trong cloud platforms",
-                "Real-time streaming applications",
-                "IoT data processing pipelines",
-                "Web server request handling",
-                "Database transaction queuing"
-              ]}
-              advantages={[
-                "Scalable message processing",
-                "Multiple scheduling algorithms",
-                "Real-time performance monitoring",
-                "Load balancing capabilities"
-              ]}
-              disadvantages={[
-                "Complexity tăng với scale",
-                "Potential bottlenecks tại scheduler",
-                "Memory overhead cho queue management"
-              ]}
-            />
-          </div>
-        </div>
-        <MessageQueueSchedulerVisualizer />
-      </div>
-    </div>
+    <VisualizerPage
+      algorithmId="message-queue"
+      principle={
+        <AlgorithmPrinciple
+          title="Lập lịch hàng đợi thông điệp"
+          description="So sánh FIFO, ưu tiên, SJF và Round Robin trên cùng một tập thông điệp."
+          timeComplexity={{ best: 'O(1)', average: 'O(log n)', worst: 'O(n)' }}
+          spaceComplexity="O(n)"
+          principles={[
+            'Một máy xử lý, mỗi thời điểm chạy một thông điệp',
+            'SJF cho thời gian chờ trung bình nhỏ nhất khi mọi việc đến cùng lúc',
+            'Round Robin đổi thời gian hoàn thành lấy phản hồi nhanh',
+          ]}
+          keySteps={[
+            'Thông điệp đến được đưa vào hàng đợi',
+            'Bộ lập lịch chọn thông điệp kế tiếp',
+            'Xử lý đến khi xong hoặc hết quantum',
+            'Tính thời gian chờ, phản hồi, hoàn thành và thông lượng',
+          ]}
+          applications={[
+            'RabbitMQ, Kafka và các hệ thống tương tự',
+            'Giao tiếp giữa các microservice',
+            'Tác vụ chạy nền',
+            'Xử lý dữ liệu cảm biến',
+          ]}
+          advantages={[
+            'Chọn được chiến lược hợp với mục tiêu',
+            'Thấy rõ đánh đổi qua số liệu',
+          ]}
+          disadvantages={[
+            'Ưu tiên và SJF có thể bỏ đói một số việc',
+            'SJF cần biết trước thời gian xử lý',
+            'Mô phỏng này bỏ qua chi phí chuyển việc',
+          ]}
+        />
+      }
+    >
+      <SchedulerVisualizer compare />
+    </VisualizerPage>
   );
 }

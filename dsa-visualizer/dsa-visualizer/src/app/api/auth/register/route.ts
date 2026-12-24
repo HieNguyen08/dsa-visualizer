@@ -1,74 +1,29 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { ApiError, enforceRateLimit, parseBody, route } from '@/lib/server/api';
+import { clientIp } from '@/lib/server/rate-limit';
+import { BCRYPT_ROUNDS, findUsersByEmail, usernameTaken } from '@/lib/server/users';
+import { registerSchema } from '@/lib/validations';
 
-export async function POST(request: NextRequest) {
+export const POST = route(async (request: Request) => {
+  await enforceRateLimit(`register:${clientIp(request.headers)}`, 30, 60 * 60);
+  const { name, username, email, password } = await parseBody(request, registerSchema);
+
+  if ((await findUsersByEmail(email)).length > 0) throw new ApiError(409, 'Email này đã được sử dụng');
+  if (await usernameTaken(username)) throw new ApiError(409, 'Tên người dùng này đã được sử dụng');
+
   try {
-    const { name, username, email, password } = await request.json();
-
-    // Validate input
-    if (!name || !username || !email || !password) {
-      return NextResponse.json(
-        { message: 'All fields are required' },
-        { status: 400 }
-      );
-    }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { message: 'Password must be at least 8 characters long' },
-        { status: 400 }
-      );
-    }
-
-    // Check if user already exists
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email },
-          { username },
-        ],
-      },
+    await prisma.user.create({
+      data: { name, username, email, password: await bcrypt.hash(password, BCRYPT_ROUNDS) },
     });
-
-    if (existingUser) {
-      return NextResponse.json(
-        { message: 'User with this email or username already exists' },
-        { status: 400 }
-      );
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    // Create user
-    const user = await prisma.user.create({
-      data: {
-        name,
-        username,
-        email,
-        password: hashedPassword,
-        role: 'USER',
-      },
-    });
-
-    // Remove password from response
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password: _, ...userWithoutPassword } = user;
-
-    return NextResponse.json(
-      { 
-        message: 'User created successfully',
-        user: userWithoutPassword,
-      },
-      { status: 201 }
-    );
-
   } catch (error) {
-    console.error('Registration error:', error);
-    return NextResponse.json(
-      { message: 'Internal server error' },
-      { status: 500 }
-    );
+    // Lost a race with another registration after the checks above.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new ApiError(409, 'Email hoặc tên người dùng đã được sử dụng');
+    }
+    throw error;
   }
-}
+  return NextResponse.json({ message: 'Đăng ký thành công' }, { status: 201 });
+});

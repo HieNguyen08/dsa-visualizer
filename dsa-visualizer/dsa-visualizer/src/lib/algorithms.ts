@@ -13,6 +13,9 @@ export const CATEGORIES = {
 
 export const DIFFICULTIES = { easy: 'Dễ', medium: 'Trung bình', hard: 'Khó' } as const;
 
+/** Lowest quiz score, out of 100, that completes a lesson. */
+export const QUIZ_PASS_SCORE = 75;
+
 export type Category = keyof typeof CATEGORIES;
 export type Difficulty = keyof typeof DIFFICULTIES;
 

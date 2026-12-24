@@ -22,7 +22,7 @@ Phân trang dùng con trỏ: gửi `?cursor=<nextCursor>`; `nextCursor: null` l�
 | `GET /api/progress` | đăng nhập | `ProgressDto` |
 | `POST /api/progress` | đăng nhập | `progressSchema` → `ProgressItemDto`; phút được cộng dồn |
 | `PUT`, `DELETE /api/bookmarks/:algorithmId` | đăng nhập | 204 |
-| `POST /api/quiz` | đăng nhập | `quizResultSchema` → `QuizResultDto`; server chấm điểm, ≥ 80 là hoàn thành |
+| `POST /api/quiz` | đăng nhập | `quizResultSchema` → `QuizResultDto`; server chấm điểm, ≥ 75 là hoàn thành |
 | `POST /api/submissions` | đăng nhập | `submissionSchema` → 201 `{ id, status }` |
 | `POST /api/feedback` | đăng nhập | `feedbackSchema` → 201 `{ id }` |
 | `GET`, `PATCH`, `DELETE /api/me` | đăng nhập | `MeDto`; `updateProfileSchema`; `deleteAccountSchema` → 204 |

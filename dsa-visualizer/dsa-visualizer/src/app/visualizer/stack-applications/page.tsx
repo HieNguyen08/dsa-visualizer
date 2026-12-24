@@ -1,69 +1,47 @@
+import { AlgorithmPrinciple } from '@/components/shared/algorithm-principle';
+import { lessonMetadata, VisualizerPage } from '@/components/shared/visualizer-page';
+import { ExpressionVisualizer } from '@/components/visualizers/expression-visualizer';
 
-import InfixToPostfixVisualizer from '@/components/visualizers/infix-to-postfix-visualizer';
-import { AlgorithmPrinciple } from "@/components/shared/algorithm-principle";
+export const metadata = lessonMetadata('stack-applications');
 
 export default function StackApplicationsPage() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto py-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">Ứng Dụng Stack</h1>
-            <p className="text-muted-foreground mb-6 max-w-2xl">
-              Khám phá các ứng dụng thực tế của Stack như chuyển đổi biểu thức Infix sang Postfix,
-              kiểm tra cân bằng dấu ngoặc và đánh giá biểu thức.
-            </p>
-          </div>
-          <div className="mb-4 sm:mb-0">
-            <AlgorithmPrinciple 
-              title="Ứng Dụng Stack"
-              description="Stack được sử dụng trong nhiều ứng dụng thực tế như chuyển đổi biểu thức, parsing, và quản lý function calls."
-              timeComplexity={{
-                best: "O(n)",
-                average: "O(n)", 
-                worst: "O(n)"
-              }}
-              spaceComplexity="O(n)"
-              principles={[
-                "LIFO nature phù hợp với nested structures",
-                "Sử dụng cho parsing và expression evaluation",
-                "Backtracking và undo operations",
-                "Function call management"
-              ]}
-              keySteps={[
-                "Infix to Postfix: Scan từ trái sang phải",
-                "Operand: Output trực tiếp", 
-                "Operator: So sánh precedence với stack top",
-                "Parentheses: Push '(' và pop đến ')'",
-                "End: Pop tất cả remaining operators"
-              ]}
-              applications={[
-                "Compiler design - expression parsing",
-                "Calculator applications",
-                "Undo/Redo functionality",
-                "Function call stack management",
-                "Syntax checking và bracket matching",
-                "Postfix expression evaluation",
-                "Backtracking algorithms",
-                "Memory management"
-              ]}
-              advantages={[
-                "Efficient O(n) conversion",
-                "Eliminates need for parentheses trong postfix",
-                "Simplifies expression evaluation",
-                "Natural fit cho recursive problems"
-              ]}
-              disadvantages={[
-                "Requires understanding of operator precedence",
-                "Additional space for stack",
-                "Not human-readable (postfix)",
-                "Single pass limitation"
-              ]}
-            />
-          </div>
-        </div>
-        <InfixToPostfixVisualizer />
-      </div>
-    </div>
+    <VisualizerPage
+      algorithmId="stack-applications"
+      principle={
+        <AlgorithmPrinciple
+          title="Ứng dụng của stack"
+          description="Dùng stack để đổi biểu thức trung tố sang hậu tố, rồi tính giá trị biểu thức hậu tố."
+          timeComplexity={{ best: 'O(n)', average: 'O(n)', worst: 'O(n)' }}
+          spaceComplexity="O(n)"
+          principles={[
+            'Trung tố viết toán tử ở giữa: A + B',
+            'Hậu tố viết toán tử ở sau: A B +, không cần dấu ngoặc',
+            'Stack giữ các toán tử đang chờ đủ toán hạng',
+          ]}
+          keySteps={[
+            'Toán hạng: đưa thẳng ra kết quả',
+            'Toán tử: lấy ra các toán tử ưu tiên cao hơn hoặc bằng (nếu kết hợp trái) rồi đẩy vào stack',
+            'Dấu mở ngoặc: đẩy vào stack; dấu đóng: lấy ra đến dấu mở',
+            'Tính hậu tố: gặp toán tử thì lấy hai số ở đỉnh, tính rồi đẩy lại',
+          ]}
+          applications={[
+            'Trình biên dịch và trình thông dịch',
+            'Máy tính bỏ túi',
+            'Công thức trong bảng tính',
+            'Kiểm tra dấu ngoặc',
+          ]}
+          advantages={[
+            'Chỉ duyệt biểu thức một lần',
+            'Hậu tố tính được ngay, không cần xét độ ưu tiên',
+          ]}
+          disadvantages={[
+            'Bản cơ bản không hỗ trợ dấu âm một ngôi và hàm số',
+          ]}
+        />
+      }
+    >
+      <ExpressionVisualizer />
+    </VisualizerPage>
   );
 }

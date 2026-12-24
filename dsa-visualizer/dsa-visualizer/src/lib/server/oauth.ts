@@ -2,6 +2,7 @@ import 'server-only';
 import { randomBytes } from 'node:crypto';
 import { Prisma, type User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { findUsersByEmail, usernameTaken } from './users';
 
 export interface OAuthIdentity {
   provider: string;
@@ -18,6 +19,19 @@ export interface OAuthIdentity {
  * address first share the account with its real owner.
  */
 export async function resolveOAuthUser(identity: OAuthIdentity): Promise<User | null> {
+  // A unique violation means a concurrent request won, so look everything up again.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await findOrCreate(identity, attempt);
+    } catch (error) {
+      const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      if (!taken) throw error;
+    }
+  }
+  return null;
+}
+
+async function findOrCreate(identity: OAuthIdentity, attempt: number): Promise<User | null> {
   const { provider, providerAccountId } = identity;
   const linked = await prisma.account.findUnique({
     where: { provider_providerAccountId: { provider, providerAccountId } },
@@ -26,35 +40,28 @@ export async function resolveOAuthUser(identity: OAuthIdentity): Promise<User | 
   if (linked) return linked.user.isActive ? linked.user : null;
 
   const email = identity.email.toLowerCase();
-  const existing = await prisma.user.findFirst({
-    where: { email: { equals: email, mode: 'insensitive' } },
-    include: { accounts: true },
-  });
-  if (existing) {
+  const matches = await findUsersByEmail(email);
+  if (matches.length > 0) {
     // Accounts from before the accounts table have an empty password and no link.
-    const isLegacyOAuth = !existing.password && existing.accounts.length === 0;
-    if (!isLegacyOAuth || !existing.isActive) return null;
+    const [existing] = matches;
+    if (matches.length > 1 || existing.password || !existing.isActive) return null;
+    const accounts = await prisma.account.findMany({ where: { userId: existing.id } });
+    // A concurrent sign-in with this same identity may have linked it just now.
+    if (accounts.some((a) => a.provider === provider && a.providerAccountId === providerAccountId)) return existing;
+    if (accounts.length > 0) return null;
     await prisma.account.create({ data: { provider, providerAccountId, userId: existing.id } });
     return existing;
   }
 
   const base = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 20) || 'user';
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const username = attempt === 0 && base.length >= 3 ? base : `${base}_${randomBytes(3).toString('hex')}`;
-    try {
-      return await prisma.user.create({
-        data: {
-          email,
-          username,
-          name: identity.name?.slice(0, 80),
-          avatar: identity.image,
-          accounts: { create: { provider, providerAccountId } },
-        },
-      });
-    } catch (error) {
-      const taken = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-      if (!taken) throw error;
-    }
-  }
-  return null;
+  const useBase = attempt === 0 && base.length >= 3 && !(await usernameTaken(base));
+  return prisma.user.create({
+    data: {
+      email,
+      username: useBase ? base : `${base}_${randomBytes(3).toString('hex')}`,
+      name: identity.name?.slice(0, 80),
+      avatar: identity.image,
+      accounts: { create: { provider, providerAccountId } },
+    },
+  });
 }

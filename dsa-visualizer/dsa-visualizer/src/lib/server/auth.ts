@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { signInSchema } from '@/lib/validations';
 import { resolveOAuthUser } from './oauth';
 import { clientIp, rateLimit } from './rate-limit';
+import { findUsersByEmail } from './users';
 
 // Compared against when the user does not exist, so timing does not reveal it.
 const DUMMY_HASH = bcrypt.hashSync('timing-equalizer', 12);
@@ -32,8 +33,8 @@ const providers: NextAuthOptions['providers'] = [
       ]);
       if (limits.some((l) => !l.ok)) throw new Error('RateLimited');
 
-      // Case-insensitive because older accounts were stored without normalisation.
-      const user = await prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+      // Older accounts may differ only by case; the oldest one owns the address.
+      const [user] = await findUsersByEmail(email);
       const valid = await bcrypt.compare(password, user?.password || DUMMY_HASH);
       if (!user?.password || !valid || !user.isActive) return null;
 

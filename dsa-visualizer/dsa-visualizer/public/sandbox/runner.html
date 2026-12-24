@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!--
+  Runs learner code. This document has an opaque origin and no network access: see the
+  /sandbox headers in next.config.ts and the iframe attributes in src/lib/runner/client.ts.
+  Learner code only ever runs in a Worker, so it can be terminated when it hangs.
+-->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sandbox</title>
+  </head>
+  <body>
+    <script type="text/plain" id="worker-source">
+      (() => {
+        const MAX_LOGS = 200;
+        const MAX_LOG_LENGTH = 2000;
+        const now = performance.now.bind(performance);
+
+        function show(value, depth = 0) {
+          if (typeof value === 'string') return depth ? JSON.stringify(value) : value;
+          if (typeof value === 'function') return `[Function ${value.name || 'anonymous'}]`;
+          if (typeof value === 'bigint') return `${value}n`;
+          if (value === null || typeof value !== 'object') return String(value);
+          if (value instanceof Error) return `${value.name}: ${value.message}`;
+          if (depth > 3) return '...';
+          const some = (list, print) => {
+            const shown = [];
+            for (const item of list) {
+              if (shown.length === 100) {
+                shown.push('...');
+                break;
+              }
+              shown.push(print(item));
+            }
+            return shown.join(', ');
+          };
+          const entry = ([k, v]) => `${show(k, depth + 1)} => ${show(v, depth + 1)}`;
+          if (Array.isArray(value)) return `[${some(value, (v) => show(v, depth + 1))}]`;
+          if (ArrayBuffer.isView(value) && !(value instanceof DataView)) return `[${some(value, String)}]`;
+          if (value instanceof Map) return `Map {${some(value, entry)}}`;
+          if (value instanceof Set) return `Set {${some(value, (v) => show(v, depth + 1))}}`;
+          return `{${some(Object.keys(value), (k) => `${k}: ${show(value[k], depth + 1)}`)}}`;
+        }
+
+        const describe = (error) => (error instanceof Error ? `${error.name}: ${error.message}` : show(error));
+
+        function callClass(Target, calls) {
+          const [[, ...constructorArgs], ...rest] = calls;
+          const instance = new Target(...constructorArgs);
+          return rest.map(([method, ...args]) => {
+            if (typeof instance[method] !== 'function') throw new TypeError(`Chưa có phương thức ${method}()`);
+            return instance[method](...args) ?? null;
+          });
+        }
+
+        self.onmessage = async ({ data: { code, entry, kind, inputs }, ports: [port] }) => {
+          // Learner code only gets the global scope; the result port stays in this closure.
+          self.onmessage = null;
+          self.postMessage = () => {};
+          let logs = [];
+          let logCount = 0;
+          const log = (level) => (...args) => {
+            if (++logCount > MAX_LOGS) return;
+            let text;
+            try {
+              text = args.map((a) => show(a)).join(' ');
+            } catch (error) {
+              text = describe(error);
+            }
+            logs.push({ level, text: text.slice(0, MAX_LOG_LENGTH) });
+            if (logCount === MAX_LOGS) logs.push({ level: 'warn', text: 'Đã đạt giới hạn số dòng console.' });
+          };
+          for (const level of ['log', 'info', 'debug', 'warn', 'error']) {
+            console[level] = log(level === 'warn' || level === 'error' ? level : 'log');
+          }
+          const takeLogs = () => {
+            const taken = logs;
+            logs = [];
+            return taken;
+          };
+
+          let target;
+          port.postMessage({ type: 'start', index: -1 });
+          try {
+            target = new Function(`${code}\n;return typeof ${entry} === 'undefined' ? undefined : ${entry};`)();
+            if (typeof target !== 'function') {
+              throw new ReferenceError(`Không tìm thấy ${kind === 'class' ? 'class' : 'hàm'} "${entry}"`);
+            }
+          } catch (error) {
+            port.postMessage({ type: 'fatal', error: describe(error), logs: takeLogs() });
+            return;
+          }
+
+          for (let index = 0; index < inputs.length; index++) {
+            port.postMessage({ type: 'start', index });
+            const startedAt = now();
+            let outcome;
+            try {
+              const value = await (kind === 'class' ? callClass(target, inputs[index]) : target(...inputs[index]));
+              outcome = { value };
+            } catch (error) {
+              outcome = { error: describe(error) };
+            }
+            const base = { type: 'result', index, durationMs: now() - startedAt, logs: takeLogs() };
+            try {
+              port.postMessage({ ...base, ...outcome });
+            } catch {
+              port.postMessage({ ...base, error: 'Giá trị trả về không phải dữ liệu thuần (ví dụ: chứa hàm).' });
+            }
+          }
+          port.postMessage({ type: 'done' });
+        };
+      })();
+    </script>
+    <script>
+      (() => {
+        // Covers worker start-up on slow devices; each test then gets its own timeout.
+        const STARTUP_MS = 5000;
+        const reply = (message) => parent.postMessage(message, '*');
+
+        addEventListener('message', (event) => {
+          if (event.source !== parent || event.data?.type !== 'run') return;
+          const { id, timeoutMs, ...job } = event.data;
+          const source = document.getElementById('worker-source').textContent;
+          const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+          const { port1, port2 } = new MessageChannel();
+          let timer;
+          let current = -1;
+
+          const stop = (message) => {
+            clearTimeout(timer);
+            worker.terminate();
+            port1.close();
+            reply({ ...message, id });
+          };
+          const arm = (ms) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => stop({ type: 'timeout', index: current }), ms);
+          };
+
+          port1.onmessage = ({ data }) => {
+            if (data.type === 'start') {
+              current = data.index;
+              arm(timeoutMs);
+            } else if (data.type === 'result') {
+              reply({ ...data, id });
+            } else {
+              stop(data);
+            }
+          };
+          worker.onerror = (event) => {
+            event.preventDefault();
+            stop({ type: 'fatal', error: event.message || 'Không khởi động được trình chạy mã.', logs: [] });
+          };
+          arm(STARTUP_MS);
+          worker.postMessage(job, [port2]);
+        });
+
+        reply({ type: 'ready' });
+      })();
+    </script>
+  </body>
+</html>
